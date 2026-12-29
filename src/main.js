@@ -4,6 +4,7 @@ import './styles/components.css';
 import './styles/screens.css';
 import './styles/game.css';
 import './styles/learn.css';
+import './styles/multiplayer.css';
 
 import { secureStorage } from './security/crypto.js';
 import { initLanguage, onLanguageChange } from './i18n/translations.js';
@@ -14,6 +15,7 @@ import { renderSplash } from './screens/splash.js';
 import { renderMenu } from './screens/menu.js';
 import { renderGame } from './screens/game.js';
 import { renderLearn } from './screens/learn.js';
+import { renderMultiplayer } from './screens/multiplayer.js';
 import { renderAbout } from './screens/about.js';
 import { applyBoardTheme } from './ui/board.js';
 
@@ -22,6 +24,7 @@ const SCREENS = {
   menu: renderMenu,
   game: renderGame,
   learn: renderLearn,
+  multiplayer: renderMultiplayer,
   about: renderAbout,
 };
 

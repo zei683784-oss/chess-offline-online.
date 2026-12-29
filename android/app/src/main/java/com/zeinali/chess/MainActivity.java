@@ -10,6 +10,8 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Must register custom Capacitor plugins BEFORE super.onCreate
+        registerPlugin(LocalLanPlugin.class);
         super.onCreate(savedInstanceState);
 
         int obsidian = Color.parseColor("#0b0c0f");

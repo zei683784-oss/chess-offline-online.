@@ -11,7 +11,7 @@ import { App as CapApp } from '@capacitor/app';
  * - Supports a before-leave interceptor hook (used later by the Game screen).
  */
 
-const VALID_ROUTES = new Set(['splash', 'menu', 'game', 'learn', 'about']);
+const VALID_ROUTES = new Set(['splash', 'menu', 'game', 'learn', 'multiplayer', 'about']);
 
 let currentRoute = null;
 let currentParams = null;

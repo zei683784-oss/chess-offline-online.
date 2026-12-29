@@ -26,6 +26,7 @@ const ICONS = {
   restart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>`,
   resign: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
   history: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
+  draw: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="9" x2="19" y2="9"/><line x1="5" y1="15" x2="19" y2="15"/></svg>`,
 };
 
 // Preserved across same-route language re-renders so toggling AR/EN never resets a match
@@ -760,6 +761,495 @@ export function renderGame(container, params) {
     if (getCurrentRoute() !== 'game') {
       setBeforeLeave(null);
       activeSession = null;
+    }
+  };
+}
+
+/**
+ * Offline Wireless / Hotspot multiplayer match screen.
+ * Host is ALWAYS White ('w') and moves first; Guest is ALWAYS Black ('b').
+ */
+function renderLanGame(container, params) {
+  const { session: lanSession, transport } = params;
+  const role = lanSession.role === 'guest' ? 'guest' : 'host';
+  const localSide = role === 'host' ? 'w' : 'b';
+  const opponentSide = localSide === 'w' ? 'b' : 'w';
+  const soundOn = isSoundEnabled();
+  const preserveHistoryOpen = Boolean(lanSession._uiHistoryOpen);
+
+  let mounted = true;
+  let confirmingLeave = false;
+  let closeGameOver = null;
+  let drawDeclinedBanner = false;
+  let rematchWaiting = Boolean(lanSession.rematchRequestedLocal && !lanSession.rematchRequestedRemote);
+  let leavingConfirmed = false;
+
+  const screen = document.createElement('section');
+  screen.className = 'game-screen screen--entering';
+  screen.setAttribute('aria-label', t('game.title'));
+
+  screen.innerHTML = `
+    <div class="game-screen__inner">
+      <header class="topbar game-topbar">
+        <button
+          type="button"
+          class="icon-btn"
+          data-action="back"
+          aria-label="${t('nav.back')}"
+        >
+          ${ICONS.back}
+        </button>
+        <div class="game-topbar__center">
+          <h1 class="game-topbar__title">${t('game.title')}</h1>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <span class="badge badge--gold">${role === 'host' ? t('lan.badgeHost') : t('lan.badgeGuest')}</span>
+            ${lanSession.encrypted ? `<span class="badge badge--success">${t('lan.encrypted')}</span>` : ''}
+          </div>
+        </div>
+        <div class="topbar__group">
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="toggle-lang"
+            aria-label="${t('action.langSwitchAria')}"
+          >
+            ${t('action.langSwitch')}
+          </button>
+          <button
+            type="button"
+            class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
+            data-action="toggle-sound"
+            data-no-click-sfx="true"
+            aria-pressed="${soundOn}"
+            aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
+          >
+            ${soundOn ? ICONS.soundOn : ICONS.soundOff}
+          </button>
+        </div>
+      </header>
+
+      <div class="game-status" data-el="status" role="status" aria-live="polite"></div>
+
+      <div class="player-bar" data-bar="top">
+        <div class="player-bar__meta">
+          <span class="player-bar__dot player-bar__dot--${opponentSide}" aria-hidden="true"></span>
+          <span class="player-bar__name">${lanSession.opponentName || t('lan.opponent')}</span>
+        </div>
+        <div class="player-bar__captured" data-captured="${opponentSide}"></div>
+      </div>
+
+      <div class="game-playfield" data-el="playfield"></div>
+
+      <div class="player-bar" data-bar="bottom">
+        <div class="player-bar__meta">
+          <span class="player-bar__dot player-bar__dot--${localSide}" aria-hidden="true"></span>
+          <span class="player-bar__name">${t('game.you')}</span>
+        </div>
+        <div class="player-bar__captured" data-captured="${localSide}"></div>
+      </div>
+
+      <div class="game-controls" role="toolbar" aria-label="${t('game.title')}">
+        <button type="button" class="ctrl-btn" data-action="undo" disabled aria-disabled="true">
+          ${ICONS.undo}
+          <span>${t('game.undo')}</span>
+        </button>
+        <button type="button" class="ctrl-btn" data-action="draw">
+          ${ICONS.draw}
+          <span>${t('lan.drawOffer')}</span>
+        </button>
+        <button type="button" class="ctrl-btn" data-action="resign">
+          ${ICONS.resign}
+          <span>${t('game.resign')}</span>
+        </button>
+        <button type="button" class="ctrl-btn" data-action="history" aria-pressed="${preserveHistoryOpen}">
+          ${ICONS.history}
+          <span>${t('game.history')}</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  container.replaceChildren(screen);
+
+  const playfield = screen.querySelector('[data-el="playfield"]');
+  const statusEl = screen.querySelector('[data-el="status"]');
+  const drawBtn = screen.querySelector('[data-action="draw"]');
+  const resignBtn = screen.querySelector('[data-action="resign"]');
+  const historyBtn = screen.querySelector('[data-action="history"]');
+  const innerEl = screen.querySelector('.game-screen__inner');
+
+  const historyPanel = createHistoryPanel({
+    onToggle(open) {
+      lanSession._uiHistoryOpen = open;
+      historyBtn.setAttribute('aria-pressed', String(open));
+    },
+  });
+  innerEl.appendChild(historyPanel.el);
+  if (preserveHistoryOpen) historyPanel.open();
+
+  const board = createBoard({
+    fen: lanSession.chess.fen(),
+    orientation: localSide, // Host = 'w', Guest = 'b' flipped
+    interactive: !lanSession.gameOver && !lanSession.disconnected && lanSession.chess.turn() === localSide,
+    highlights: buildHighlights(lanSession.chess),
+    allowPiece: (_sq, piece) =>
+      piece.color === localSide &&
+      !lanSession.gameOver &&
+      !lanSession.disconnected &&
+      lanSession.chess.turn() === localSide,
+    onPromotionRequest: ({ color, choices }) => showPromotionDialog(color, choices),
+    onMove: (moveObj) => {
+      void handleLocalMove(moveObj);
+    },
+  });
+  playfield.appendChild(board.el);
+
+  function updateCapturedStrips() {
+    const { capturedByWhite, capturedByBlack, diffForWhite } = computeCapturedAndMaterial(lanSession.chess);
+    const renderStrip = (color) => {
+      const stripEl = screen.querySelector(`[data-captured="${color}"]`);
+      if (!stripEl) return;
+      const list = color === 'w' ? capturedByWhite : capturedByBlack;
+      const adv = color === 'w' ? diffForWhite : -diffForWhite;
+      const iconsHtml = list
+        .map((p) => `<span class="captured-piece">${getPieceSvg(p.color, p.type)}</span>`)
+        .join('');
+      const diffHtml = adv > 0 ? `<span class="material-diff ltr">+${adv}</span>` : '';
+      stripEl.innerHTML = iconsHtml + diffHtml;
+    };
+    renderStrip('w');
+    renderStrip('b');
+  }
+
+  function updateUi() {
+    const chess = lanSession.chess;
+    const isMyTurn = chess.turn() === localSide;
+    statusEl.className = 'game-status';
+
+    if (lanSession.disconnected) {
+      statusEl.classList.add('game-status--check');
+      statusEl.textContent = t('lan.disconnectedTitle');
+    } else if (rematchWaiting) {
+      statusEl.classList.add('game-status--thinking');
+      statusEl.innerHTML = `<span>${t('lan.rematchWait')}</span><span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span>`;
+    } else if (lanSession.gameOver && lanSession._uiGameOverInfo) {
+      statusEl.classList.add('game-status--turn');
+      statusEl.textContent = lanSession._uiGameOverInfo.headline;
+    } else if (drawDeclinedBanner) {
+      statusEl.classList.add('game-status--turn');
+      statusEl.textContent = t('lan.drawDeclined');
+    } else if (chess.inCheck()) {
+      statusEl.classList.add('game-status--check');
+      statusEl.textContent = `${t('game.check')} • ${
+        isMyTurn
+          ? localSide === 'w'
+            ? t('lan.yourTurnWhite')
+            : t('lan.yourTurnBlack')
+          : t('lan.waitingOpponentMove')
+      }`;
+    } else if (isMyTurn) {
+      statusEl.classList.add('game-status--turn');
+      statusEl.textContent = localSide === 'w' ? t('lan.yourTurnWhite') : t('lan.yourTurnBlack');
+    } else {
+      statusEl.classList.add('game-status--thinking');
+      statusEl.innerHTML = `<span>${t('lan.waitingOpponentMove')}</span><span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span>`;
+    }
+
+    drawBtn.disabled = lanSession.gameOver || lanSession.disconnected;
+    resignBtn.disabled = lanSession.gameOver || lanSession.disconnected;
+    board.setInteractive(!lanSession.gameOver && !lanSession.disconnected && isMyTurn);
+    historyPanel.setMoves(chess.history());
+    updateCapturedStrips();
+  }
+
+  function playFeedback(moveResult) {
+    if (lanSession.chess.isGameOver()) {
+      playSfx('gameOver');
+      haptic('check');
+    } else if (lanSession.chess.inCheck()) {
+      playSfx('check');
+      haptic('check');
+    } else if (moveResult.captured) {
+      playSfx('capture');
+      haptic('capture');
+    } else {
+      playSfx('move');
+      haptic('light');
+    }
+  }
+
+  async function leaveToMenu() {
+    if (leavingConfirmed) return;
+    leavingConfirmed = true;
+    closeGameOver?.();
+    await lanSession.sendLeave();
+    lanSession.destroy();
+    await transport.stopAll();
+    void navigate('menu', null, { replace: true, skipGuard: true });
+  }
+
+  function openLanGameOver(info) {
+    lanSession._uiGameOverInfo = info;
+    closeGameOver?.();
+    closeGameOver = showGameOverDialog({
+      ...info,
+      onRematch: () => {
+        rematchWaiting = true;
+        updateUi();
+        void lanSession.requestRematch();
+      },
+      onMenu: () => {
+        void leaveToMenu();
+      },
+    });
+  }
+
+  function checkBoardGameOver() {
+    const chess = lanSession.chess;
+    if (!chess.isGameOver()) return false;
+    lanSession.gameOver = true;
+
+    let info;
+    if (chess.isCheckmate()) {
+      const winner = chess.turn() === 'w' ? 'b' : 'w';
+      const won = winner === localSide;
+      info = {
+        headline: won ? t('game.youWin') : t('game.youLose'),
+        reason: t('game.checkmate'),
+        subtext: winner === 'w' ? t('game.whiteWon') : t('game.blackWon'),
+        outcome: won ? 'win' : 'loss',
+      };
+    } else {
+      let reason = t('game.stalemate');
+      if (chess.isInsufficientMaterial()) reason = t('game.insufficient');
+      else if (chess.isThreefoldRepetition()) reason = t('game.threefold');
+      else if (chess.isDraw()) reason = t('game.fiftyMove');
+      info = {
+        headline: t('game.draw'),
+        reason,
+        subtext: t('game.overTitle'),
+        outcome: 'draw',
+      };
+    }
+    updateUi();
+    openLanGameOver(info);
+    return true;
+  }
+
+  async function handleLocalMove(moveObj) {
+    drawDeclinedBanner = false;
+    const applied = await lanSession.sendMove(moveObj);
+    if (!applied) return;
+
+    board.setPosition(lanSession.chess.fen(), {
+      highlights: buildHighlights(lanSession.chess),
+      animateMove: { from: applied.from, to: applied.to },
+    });
+    playFeedback(applied);
+    if (!checkBoardGameOver()) {
+      updateUi();
+    }
+  }
+
+  async function handleDisconnectModal(reasonText) {
+    closeGameOver?.();
+    updateUi();
+    await showConfirmDialog({
+      title: t('lan.disconnectedTitle'),
+      message: reasonText || t('lan.disconnectedDesc'),
+      confirmLabel: t('game.mainMenu'),
+      cancelLabel: t('nav.close'),
+    });
+    if (mounted) {
+      await leaveToMenu();
+    }
+  }
+
+  // Bind session events to this mounted screen
+  lanSession.onEvent = async (evt) => {
+    if (!mounted) return;
+    if (evt.type === 'move') {
+      drawDeclinedBanner = false;
+      board.setPosition(lanSession.chess.fen(), {
+        highlights: buildHighlights(lanSession.chess),
+        animateMove: { from: evt.move.from, to: evt.move.to },
+      });
+      playFeedback(evt.move);
+      if (!checkBoardGameOver()) {
+        updateUi();
+      }
+    } else if (evt.type === 'resign') {
+      playSfx('gameOver');
+      const info = {
+        headline: t('game.youWin'),
+        reason: t('lan.opponentResigned'),
+        subtext: localSide === 'w' ? t('game.whiteWon') : t('game.blackWon'),
+        outcome: 'win',
+      };
+      updateUi();
+      openLanGameOver(info);
+    } else if (evt.type === 'drawOffer') {
+      const choice = await showConfirmDialog({
+        title: t('lan.drawIncomingTitle'),
+        message: t('lan.drawIncomingDesc'),
+        confirmLabel: t('lan.drawAccept'),
+        cancelLabel: t('lan.drawDecline'),
+      });
+      await lanSession.respondDraw(choice === 'confirm');
+      if (choice === 'confirm') {
+        playSfx('gameOver');
+        openLanGameOver({
+          headline: t('game.draw'),
+          reason: t('lan.drawAgreed'),
+          subtext: t('game.overTitle'),
+          outcome: 'draw',
+        });
+      }
+    } else if (evt.type === 'drawResponse') {
+      if (evt.accepted) {
+        playSfx('gameOver');
+        openLanGameOver({
+          headline: t('game.draw'),
+          reason: t('lan.drawAgreed'),
+          subtext: t('game.overTitle'),
+          outcome: 'draw',
+        });
+      } else {
+        drawDeclinedBanner = true;
+        updateUi();
+      }
+    } else if (evt.type === 'rematchRequest') {
+      closeGameOver?.();
+      const choice = await showConfirmDialog({
+        title: t('lan.rematchIncomingTitle'),
+        message: t('lan.rematchIncomingDesc'),
+        confirmLabel: t('lan.rematchAccept'),
+        cancelLabel: t('lan.rematchDecline'),
+      });
+      await lanSession.respondRematch(choice === 'confirm');
+    } else if (evt.type === 'rematchStart') {
+      rematchWaiting = false;
+      drawDeclinedBanner = false;
+      lanSession._uiGameOverInfo = null;
+      closeGameOver?.();
+      board.setPosition(lanSession.chess.fen(), { highlights: {} });
+      updateUi();
+    } else if (evt.type === 'peerLeft' || evt.type === 'disconnected') {
+      void handleDisconnectModal(t('lan.disconnectedDesc'));
+    } else if (evt.type === 'desync') {
+      void handleDisconnectModal(t('lan.desyncError'));
+    }
+  };
+
+  // Re-bind transport listener cleanly (safe across AR/EN re-renders)
+  void transport.clearListeners().then(() =>
+    transport.onLanEvent((evt) => {
+      if (!mounted) return;
+      if (evt.type === 'message' && evt.data) {
+        void lanSession.handleRawMessage(evt.data);
+      } else if (evt.type === 'disconnected') {
+        lanSession.notifyTransportDisconnected(evt.reason);
+      }
+    })
+  );
+
+  async function confirmLeaveLan() {
+    if (confirmingLeave || leavingConfirmed) return true;
+    confirmingLeave = true;
+    const res = await showConfirmDialog({
+      title: t('lan.leaveTitle'),
+      message: t('lan.leaveDesc'),
+      confirmLabel: t('lan.leaveConfirm'),
+      cancelLabel: t('game.stay'),
+      danger: true,
+    });
+    confirmingLeave = false;
+    if (res === 'confirm') {
+      leavingConfirmed = true;
+      await lanSession.sendLeave();
+      lanSession.destroy();
+      await transport.stopAll();
+      return true;
+    }
+    return false;
+  }
+
+  setBeforeLeave(async ({ to }) => {
+    if (to === 'game') return true;
+    return confirmLeaveLan();
+  });
+
+  screen.addEventListener('click', async (event) => {
+    const btn = event.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action === 'back') {
+      const ok = await confirmLeaveLan();
+      if (ok) {
+        void navigate('menu', null, { replace: true, skipGuard: true });
+      }
+    } else if (action === 'toggle-lang') {
+      toggleLanguage();
+    } else if (action === 'toggle-sound') {
+      unlockAudio();
+      const active = toggleSound();
+      btn.classList.toggle('icon-btn--active', active);
+      btn.classList.toggle('icon-btn--muted', !active);
+      btn.setAttribute('aria-pressed', String(active));
+      btn.setAttribute('aria-label', active ? t('action.soundOnAria') : t('action.soundOffAria'));
+      btn.innerHTML = active ? ICONS.soundOn : ICONS.soundOff;
+      if (active) playSfx('click');
+    } else if (action === 'history') {
+      historyPanel.toggle();
+    } else if (action === 'draw') {
+      if (lanSession.gameOver || lanSession.disconnected) return;
+      const res = await showConfirmDialog({
+        title: t('lan.drawOfferTitle'),
+        message: t('lan.drawOfferDesc'),
+        confirmLabel: t('lan.drawOfferSend'),
+        cancelLabel: t('nav.cancel'),
+      });
+      if (res === 'confirm') {
+        await lanSession.offerDraw();
+      }
+    } else if (action === 'resign') {
+      if (lanSession.gameOver || lanSession.disconnected) return;
+      const res = await showConfirmDialog({
+        title: t('game.resignTitle'),
+        message: t('game.resignDesc'),
+        confirmLabel: t('game.resignConfirm'),
+        cancelLabel: t('nav.cancel'),
+        danger: true,
+      });
+      if (res === 'confirm') {
+        await lanSession.sendResign();
+        playSfx('gameOver');
+        openLanGameOver({
+          headline: t('game.youLose'),
+          reason: t('game.resigned'),
+          subtext: localSide === 'w' ? t('game.blackWon') : t('game.whiteWon'),
+          outcome: 'loss',
+        });
+      }
+    }
+  });
+
+  updateUi();
+  if (lanSession.gameOver && lanSession._uiGameOverInfo) {
+    openLanGameOver(lanSession._uiGameOverInfo);
+  }
+
+  return () => {
+    mounted = false;
+    closeGameOver?.();
+    board.destroy();
+    if (getCurrentRoute() !== 'game') {
+      setBeforeLeave(null);
+      if (!leavingConfirmed) {
+        lanSession.destroy();
+        void transport.stopAll();
+      }
     }
   };
 }

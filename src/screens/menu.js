@@ -155,26 +155,13 @@ export function renderMenu(container) {
           ${ICONS.chevron}
         </button>
 
-        <button type="button" class="menu-card" disabled aria-disabled="true">
-          <span class="menu-card__icon">${ICONS.globe}</span>
-          <span class="menu-card__body">
-            <span class="menu-card__title-row">
-              <span class="menu-card__title">${t('menu.online')}</span>
-              <span class="badge">${t('menu.comingSoon')}</span>
-            </span>
-            <span class="menu-card__desc">${t('menu.onlineDesc')}</span>
-          </span>
-        </button>
-
-        <button type="button" class="menu-card" disabled aria-disabled="true">
+        <button type="button" class="menu-card" data-action="open-multiplayer">
           <span class="menu-card__icon">${ICONS.wifi}</span>
           <span class="menu-card__body">
-            <span class="menu-card__title-row">
-              <span class="menu-card__title">${t('menu.local')}</span>
-              <span class="badge">${t('menu.comingSoon')}</span>
-            </span>
-            <span class="menu-card__desc">${t('menu.localDesc')}</span>
+            <span class="menu-card__title">${t('menu.multiplayer')}</span>
+            <span class="menu-card__desc">${t('menu.multiplayerDesc')}</span>
           </span>
+          ${ICONS.chevron}
         </button>
       </nav>
 
@@ -296,6 +283,8 @@ export function renderMenu(container) {
       void navigate('about');
     } else if (action === 'open-learn') {
       void navigate('learn');
+    } else if (action === 'open-multiplayer') {
+      void navigate('multiplayer');
     } else if (action === 'resume-game') {
       void navigate('game', { resume: true });
     } else if (action === 'open-ai-setup') {
