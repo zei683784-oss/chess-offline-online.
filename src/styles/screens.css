@@ -254,7 +254,7 @@
 }
 
 /* Short portrait adjustments (e.g. 360x640) */
-@media (max-block-size: 42rem) and (orientation: portrait) {
+@media (max-height: 42rem) and (orientation: portrait) {
   .menu__hero {
     padding-block: var(--space-2) var(--space-3);
   }
@@ -279,7 +279,7 @@
 }
 
 /* Landscape compact adjustments */
-@media (orientation: landscape) and (max-block-size: 32rem) {
+@media (orientation: landscape) and (max-height: 32rem) {
   .splash__emblem-wrap {
     inline-size: 5rem;
     block-size: 5rem;

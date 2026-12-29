@@ -114,3 +114,71 @@
   --safe-inline-start: env(safe-area-inset-right, 0px);
   --safe-inline-end: env(safe-area-inset-left, 0px);
 }
+
+/* ============================================================
+   Board Theme Presets (CSS variables only)
+   ============================================================ */
+:root,
+:root[data-board-theme="obsidian-gold"] {
+  --board-frame: #16181f;
+  --board-frame-border: rgba(226, 189, 107, 0.38);
+  --board-light: #cdbe9c;
+  --board-dark: #43464f;
+  --board-coord-on-light: #43464f;
+  --board-coord-on-dark: #d8caa9;
+  --board-selected: rgba(242, 212, 139, 0.48);
+  --board-last-move-light: #dfd086;
+  --board-last-move-dark: #756b38;
+  --board-hint-dot: rgba(16, 18, 24, 0.36);
+  --board-capture-ring: rgba(16, 18, 24, 0.44);
+  --board-check-glow: rgba(226, 78, 78, 0.85);
+  --piece-white-fill: #f8f5ec;
+  --piece-white-stroke: #1b1915;
+  --piece-white-detail: #cfc6b2;
+  --piece-black-fill: #1b1d23;
+  --piece-black-stroke: #e5dcc5;
+  --piece-black-detail: #383d4a;
+}
+
+:root[data-board-theme="classic-walnut"] {
+  --board-frame: #2f1f14;
+  --board-frame-border: rgba(212, 169, 114, 0.42);
+  --board-light: #f0d9b5;
+  --board-dark: #946642;
+  --board-coord-on-light: #7c5231;
+  --board-coord-on-dark: #f0d9b5;
+  --board-selected: rgba(247, 216, 106, 0.56);
+  --board-last-move-light: #f3e083;
+  --board-last-move-dark: #b6943c;
+  --board-hint-dot: rgba(46, 30, 18, 0.34);
+  --board-capture-ring: rgba(46, 30, 18, 0.44);
+  --board-check-glow: rgba(220, 56, 56, 0.88);
+  --piece-white-fill: #fbf6eb;
+  --piece-white-stroke: #241911;
+  --piece-white-detail: #d5c5ab;
+  --piece-black-fill: #241c17;
+  --piece-black-stroke: #f0e4cc;
+  --piece-black-detail: #49382e;
+}
+
+:root[data-board-theme="slate-blue"] {
+  --board-frame: #16202b;
+  --board-frame-border: rgba(148, 182, 218, 0.36);
+  --board-light: #d1dce8;
+  --board-dark: #4b6885;
+  --board-coord-on-light: #3c5670;
+  --board-coord-on-dark: #d1dce8;
+  --board-selected: rgba(242, 212, 139, 0.54);
+  --board-last-move-light: #d6e095;
+  --board-last-move-dark: #698666;
+  --board-hint-dot: rgba(20, 32, 46, 0.34);
+  --board-capture-ring: rgba(20, 32, 46, 0.44);
+  --board-check-glow: rgba(232, 72, 72, 0.88);
+  --piece-white-fill: #f7f9fc;
+  --piece-white-stroke: #17212d;
+  --piece-white-detail: #c9d4e0;
+  --piece-black-fill: #18212b;
+  --piece-black-stroke: #e8eef5;
+  --piece-black-detail: #34475a;
+}
+

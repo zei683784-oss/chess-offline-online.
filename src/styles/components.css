@@ -548,7 +548,7 @@ dialog.sheet::backdrop {
 }
 
 /* Landscape adjustment for modal sheets */
-@media (orientation: landscape) and (max-block-size: 32rem) {
+@media (orientation: landscape) and (max-height: 32rem) {
   dialog.sheet {
     margin: auto;
     border-block-end: 1px solid var(--color-border-default);

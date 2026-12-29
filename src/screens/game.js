@@ -1,67 +1,765 @@
-import { t } from '../i18n/translations.js';
-import { goBack, setBeforeLeave } from '../router.js';
+import { Chess } from 'chess.js';
+import { t, toggleLanguage } from '../i18n/translations.js';
+import { secureStorage } from '../security/crypto.js';
+import { isSoundEnabled, toggleSound, playSfx, unlockAudio } from '../audio/sfx.js';
+import { haptic } from '../audio/haptics.js';
+import { navigate, setBeforeLeave, getCurrentRoute } from '../router.js';
+import { createBoard, getPieceSvg } from '../ui/board.js';
+import { createHistoryPanel } from '../ui/history.js';
+import { showConfirmDialog, showPromotionDialog, showGameOverDialog } from '../ui/modal.js';
+import { resolveLevelConfig, pickRandomLegalMove } from '../engine/ai.js';
 
-const BACK_ICON = `<svg class="back-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
-const BOARD_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>`;
+export const SAVED_GAME_KEY = 'savedGame';
+const LAST_LEVEL_KEY = 'lastLevel';
+const LAST_SIDE_KEY = 'lastSide';
+const MIN_THINK_MS = 350;
+
+const PIECE_MAT_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const START_COUNTS = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+const CAPTURE_ORDER = ['q', 'r', 'b', 'n', 'p'];
+
+const ICONS = {
+  back: `<svg class="back-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`,
+  soundOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  soundOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+  undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
+  restart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>`,
+  resign: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
+  history: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
+};
+
+// Preserved across same-route language re-renders so toggling AR/EN never resets a match
+let activeSession = null;
+
+function resolveSide(sideChoice) {
+  if (sideChoice === 'white' || sideChoice === 'w') return 'w';
+  if (sideChoice === 'black' || sideChoice === 'b') return 'b';
+  return Math.random() < 0.5 ? 'w' : 'b';
+}
+
+function findKingSquare(chess, color) {
+  const board = chess.board();
+  for (let r = 0; r < 8; r += 1) {
+    for (let c = 0; c < 8; c += 1) {
+      const p = board[r][c];
+      if (p && p.type === 'k' && p.color === color) {
+        return `${'abcdefgh'[c]}${8 - r}`;
+      }
+    }
+  }
+  return null;
+}
+
+function computeCapturedAndMaterial(chess) {
+  const remaining = {
+    w: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+    b: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+  };
+  let whiteMat = 0;
+  let blackMat = 0;
+
+  const board = chess.board();
+  for (let r = 0; r < 8; r += 1) {
+    for (let c = 0; c < 8; c += 1) {
+      const piece = board[r][c];
+      if (!piece || piece.type === 'k') continue;
+      remaining[piece.color][piece.type] += 1;
+      const val = PIECE_MAT_VALUE[piece.type] || 0;
+      if (piece.color === 'w') whiteMat += val;
+      else blackMat += val;
+    }
+  }
+
+  // Pieces captured BY White are missing Black pieces, and vice versa
+  const capturedByWhite = [];
+  const capturedByBlack = [];
+  for (const type of CAPTURE_ORDER) {
+    const missingBlack = Math.max(0, START_COUNTS[type] - remaining.b[type]);
+    const missingWhite = Math.max(0, START_COUNTS[type] - remaining.w[type]);
+    for (let i = 0; i < missingBlack; i += 1) capturedByWhite.push({ color: 'b', type });
+    for (let i = 0; i < missingWhite; i += 1) capturedByBlack.push({ color: 'w', type });
+  }
+
+  return {
+    capturedByWhite,
+    capturedByBlack,
+    diffForWhite: whiteMat - blackMat,
+  };
+}
+
+function buildHighlights(chess) {
+  const hist = chess.history({ verbose: true });
+  const last = hist.length > 0 ? hist[hist.length - 1] : null;
+  const checkSquare = chess.inCheck() ? findKingSquare(chess, chess.turn()) : null;
+  return {
+    lastMove: last ? { from: last.from, to: last.to } : null,
+    checkSquare,
+  };
+}
+
+function loadChessFromSaved(saved) {
+  const chess = new Chess();
+  if (saved?.pgn && typeof saved.pgn === 'string') {
+    try {
+      chess.loadPgn(saved.pgn);
+      return chess;
+    } catch {
+      // Fallback to move array
+    }
+  }
+  if (Array.isArray(saved?.moves)) {
+    try {
+      for (const san of saved.moves) {
+        chess.move(san);
+      }
+      return chess;
+    } catch {
+      // Return empty board
+    }
+  }
+  return new Chess();
+}
+
+function getSavedGame() {
+  const saved = secureStorage.get(SAVED_GAME_KEY);
+  if (!saved || typeof saved !== 'object') return null;
+  if (!saved.pgn && (!Array.isArray(saved.moves) || saved.moves.length === 0)) return null;
+  return saved;
+}
+
+function clearSavedGame() {
+  secureStorage.remove(SAVED_GAME_KEY);
+  void secureStorage.flush();
+}
+
+function saveCurrentGame(session) {
+  const payload = {
+    pgn: session.chess.pgn(),
+    moves: session.chess.history(),
+    options: { ...session.options },
+    side: session.playerSide,
+    startedAt: session.startedAt,
+  };
+  secureStorage.set(SAVED_GAME_KEY, payload);
+}
 
 /**
- * Placeholder Game screen for Step 1.
- * Receives `{ mode, level, side }` options from the router.
+ * Full Game Screen against the offline minimax AI (running in a Web Worker).
  * @param {HTMLElement} container
- * @param {{ mode?: string, level?: string, side?: string } | null} params
+ * @param {{ mode?: string, level?: string | number, side?: string, resume?: boolean } | null} params
  */
 export function renderGame(container, params) {
-  // Extension point for Step 2: intercept Back navigation to show a confirm dialog
-  // when a match is in progress.
-  setBeforeLeave(null);
+  let session;
+  let preserveHistoryOpen = false;
 
-  const levelKey = params?.level ? `level.${params.level}` : 'level.casual';
-  const sideKey = params?.side ? `side.${params.side}` : 'side.white';
+  if (params?.resume) {
+    const saved = getSavedGame();
+    if (saved) {
+      const levelCfg = resolveLevelConfig(saved.options?.level ?? 'casual');
+      session = {
+        chess: loadChessFromSaved(saved),
+        options: {
+          mode: 'ai',
+          level: levelCfg.id,
+          selectedSide: saved.options?.selectedSide ?? (saved.side === 'b' ? 'black' : 'white'),
+        },
+        playerSide: saved.side === 'b' ? 'b' : 'w',
+        startedAt: saved.startedAt || Date.now(),
+        gameOver: false,
+        gameOverInfo: null,
+        aiThinking: false,
+      };
+    }
+  } else if (activeSession && params?.__sameSession) {
+    session = activeSession;
+    preserveHistoryOpen = Boolean(session.historyOpen);
+  }
+
+  if (!session && activeSession && !params?.restart && !params?.resume && params?.level === activeSession.options.level && params?.side === activeSession.options.selectedSide) {
+    // Same-route language toggle re-render preserves live game state
+    session = activeSession;
+    preserveHistoryOpen = Boolean(session.historyOpen);
+  }
+
+  if (!session) {
+    const levelCfg = resolveLevelConfig(params?.level ?? secureStorage.get(LAST_LEVEL_KEY, 'casual'));
+    const requestedSide = params?.side ?? secureStorage.get(LAST_SIDE_KEY, 'white');
+    const resolvedSide = resolveSide(requestedSide);
+
+    secureStorage.set(LAST_LEVEL_KEY, levelCfg.id);
+    secureStorage.set(LAST_SIDE_KEY, requestedSide);
+
+    session = {
+      chess: new Chess(),
+      options: {
+        mode: 'ai',
+        level: levelCfg.id,
+        selectedSide: requestedSide,
+      },
+      playerSide: resolvedSide,
+      startedAt: Date.now(),
+      gameOver: false,
+      gameOverInfo: null,
+      aiThinking: false,
+      historyOpen: false,
+    };
+  }
+
+  activeSession = session;
+  const aiSide = session.playerSide === 'w' ? 'b' : 'w';
+  const levelConfig = resolveLevelConfig(session.options.level);
+
+  let worker = null;
+  let aiRequestId = 0;
+  let aiDelayTimer = null;
+  let aiTimeoutTimer = null;
+  let closeGameOver = null;
+  let mounted = true;
+  let confirmingLeave = false;
 
   const screen = document.createElement('section');
-  screen.className = 'screen screen--entering';
+  screen.className = 'game-screen screen--entering';
   screen.setAttribute('aria-label', t('game.title'));
 
+  const soundOn = isSoundEnabled();
+  const topPlayerColor = aiSide;
+  const bottomPlayerColor = session.playerSide;
+
   screen.innerHTML = `
-    <div class="screen__inner">
-      <header class="topbar">
+    <div class="game-screen__inner">
+      <header class="topbar game-topbar">
         <button
           type="button"
           class="icon-btn"
           data-action="back"
           aria-label="${t('nav.back')}"
         >
-          ${BACK_ICON}
+          ${ICONS.back}
         </button>
-        <h1 class="topbar__title">${t('game.title')}</h1>
-      </header>
-
-      <main class="placeholder">
-        <div class="panel placeholder__card">
-          <div class="placeholder__icon">${BOARD_ICON}</div>
-          <h2>${t('game.placeholderTitle')}</h2>
-          <p class="about__note">${t('game.placeholderDesc')}</p>
-          <div class="placeholder__meta">
-            <span class="badge badge--gold">${t('game.selectedLevel', { level: t(levelKey) })}</span>
-            <span class="badge badge--gold">${t('game.selectedSide', { side: t(sideKey) })}</span>
-          </div>
-          <button type="button" class="btn btn--primary" data-action="back">
-            ${t('game.backToMenu')}
+        <div class="game-topbar__center">
+          <h1 class="game-topbar__title">${t('game.title')}</h1>
+          <span class="badge badge--gold">${t(`level.${levelConfig.id}`)}</span>
+        </div>
+        <div class="topbar__group">
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="toggle-lang"
+            aria-label="${t('action.langSwitchAria')}"
+          >
+            ${t('action.langSwitch')}
+          </button>
+          <button
+            type="button"
+            class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
+            data-action="toggle-sound"
+            data-no-click-sfx="true"
+            aria-pressed="${soundOn}"
+            aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
+          >
+            ${soundOn ? ICONS.soundOn : ICONS.soundOff}
           </button>
         </div>
-      </main>
+      </header>
+
+      <div class="game-status" data-el="status" role="status" aria-live="polite"></div>
+
+      <div class="player-bar" data-bar="top">
+        <div class="player-bar__meta">
+          <span class="player-bar__dot player-bar__dot--${topPlayerColor}" aria-hidden="true"></span>
+          <span class="player-bar__name">${t('game.ai', { level: t(`level.${levelConfig.id}`) })}</span>
+        </div>
+        <div class="player-bar__captured" data-captured="${topPlayerColor}"></div>
+      </div>
+
+      <div class="game-playfield" data-el="playfield"></div>
+
+      <div class="player-bar" data-bar="bottom">
+        <div class="player-bar__meta">
+          <span class="player-bar__dot player-bar__dot--${bottomPlayerColor}" aria-hidden="true"></span>
+          <span class="player-bar__name">${t('game.you')}</span>
+        </div>
+        <div class="player-bar__captured" data-captured="${bottomPlayerColor}"></div>
+      </div>
+
+      <div class="game-controls" role="toolbar" aria-label="${t('game.title')}">
+        <button type="button" class="ctrl-btn" data-action="undo">
+          ${ICONS.undo}
+          <span>${t('game.undo')}</span>
+        </button>
+        <button type="button" class="ctrl-btn" data-action="restart">
+          ${ICONS.restart}
+          <span>${t('game.restart')}</span>
+        </button>
+        <button type="button" class="ctrl-btn" data-action="resign">
+          ${ICONS.resign}
+          <span>${t('game.resign')}</span>
+        </button>
+        <button type="button" class="ctrl-btn" data-action="history" aria-pressed="${preserveHistoryOpen}">
+          ${ICONS.history}
+          <span>${t('game.history')}</span>
+        </button>
+      </div>
     </div>
   `;
 
   container.replaceChildren(screen);
 
-  screen.addEventListener('click', (event) => {
-    if (event.target.closest('[data-action="back"]')) {
-      goBack();
+  const playfield = screen.querySelector('[data-el="playfield"]');
+  const statusEl = screen.querySelector('[data-el="status"]');
+  const undoBtn = screen.querySelector('[data-action="undo"]');
+  const resignBtn = screen.querySelector('[data-action="resign"]');
+  const historyBtn = screen.querySelector('[data-action="history"]');
+  const innerEl = screen.querySelector('.game-screen__inner');
+
+  const historyPanel = createHistoryPanel({
+    onToggle(open) {
+      session.historyOpen = open;
+      historyBtn.setAttribute('aria-pressed', String(open));
+    },
+  });
+  innerEl.appendChild(historyPanel.el);
+  if (preserveHistoryOpen) {
+    historyPanel.open();
+  }
+
+  const board = createBoard({
+    fen: session.chess.fen(),
+    orientation: session.playerSide,
+    interactive: !session.gameOver && session.chess.turn() === session.playerSide,
+    highlights: buildHighlights(session.chess),
+    allowPiece: (_sq, piece) => piece.color === session.playerSide && !session.aiThinking && !session.gameOver,
+    onPromotionRequest: ({ color, choices }) => showPromotionDialog(color, choices),
+    onMove: (moveObj) => handlePlayerMove(moveObj),
+  });
+  playfield.appendChild(board.el);
+
+  function createWorker() {
+    terminateWorker();
+    try {
+      worker = new Worker(new URL('../engine/worker.js', import.meta.url), {
+        type: 'module',
+      });
+      worker.addEventListener('message', handleWorkerMessage);
+      worker.addEventListener('error', () => {
+        if (!mounted || !session.aiThinking) return;
+        applyFallbackAiMove(aiRequestId);
+      });
+    } catch {
+      worker = null;
+    }
+  }
+
+  function terminateWorker() {
+    globalThis.clearTimeout(aiDelayTimer);
+    globalThis.clearTimeout(aiTimeoutTimer);
+    aiDelayTimer = null;
+    aiTimeoutTimer = null;
+    if (worker) {
+      worker.terminate();
+      worker = null;
+    }
+  }
+
+  function updateCapturedStrips() {
+    const { capturedByWhite, capturedByBlack, diffForWhite } = computeCapturedAndMaterial(session.chess);
+
+    const renderStrip = (color) => {
+      const stripEl = screen.querySelector(`[data-captured="${color}"]`);
+      if (!stripEl) return;
+      const list = color === 'w' ? capturedByWhite : capturedByBlack;
+      const adv = color === 'w' ? diffForWhite : -diffForWhite;
+      const iconsHtml = list
+        .map((p) => `<span class="captured-piece">${getPieceSvg(p.color, p.type)}</span>`)
+        .join('');
+      const diffHtml = adv > 0 ? `<span class="material-diff ltr">+${adv}</span>` : '';
+      stripEl.innerHTML = iconsHtml + diffHtml;
+    };
+
+    renderStrip('w');
+    renderStrip('b');
+  }
+
+  function updateStatusAndControls() {
+    const chess = session.chess;
+    const isPlayerTurn = chess.turn() === session.playerSide;
+
+    statusEl.className = 'game-status';
+
+    if (session.gameOver && session.gameOverInfo) {
+      statusEl.textContent = session.gameOverInfo.headline;
+      statusEl.classList.add('game-status--turn');
+    } else if (session.aiThinking) {
+      statusEl.classList.add('game-status--thinking');
+      statusEl.innerHTML = `
+        <span>${t('game.aiThinking')}</span>
+        <span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+      `;
+    } else if (chess.inCheck()) {
+      statusEl.classList.add('game-status--check');
+      statusEl.textContent = `${t('game.check')} • ${isPlayerTurn ? t('game.yourTurn') : t('game.aiThinking')}`;
+    } else {
+      statusEl.classList.add('game-status--turn');
+      statusEl.textContent = isPlayerTurn ? t('game.yourTurn') : t('game.aiThinking');
+    }
+
+    const canUndo = !session.aiThinking && !session.gameOver && session.chess.history().length >= (session.playerSide === 'b' ? 2 : 1);
+    undoBtn.disabled = !canUndo;
+    resignBtn.disabled = session.gameOver;
+    board.setInteractive(!session.gameOver && !session.aiThinking && isPlayerTurn);
+    historyPanel.setMoves(chess.history());
+    updateCapturedStrips();
+  }
+
+  function playMoveFeedback(moveResult) {
+    if (session.chess.isGameOver()) {
+      playSfx('gameOver');
+      haptic('check');
+      return;
+    }
+    if (session.chess.inCheck()) {
+      playSfx('check');
+      haptic('check');
+      return;
+    }
+    if (moveResult.captured) {
+      playSfx('capture');
+      haptic('capture');
+      return;
+    }
+    playSfx('move');
+    haptic('light');
+  }
+
+  function openGameOverModal(info) {
+    session.gameOverInfo = info;
+    closeGameOver?.();
+    closeGameOver = showGameOverDialog({
+      ...info,
+      onRematch: () => startFreshMatch(),
+      onMenu: () => {
+        activeSession = null;
+        void navigate('menu', null, { replace: true, skipGuard: true });
+      },
+    });
+  }
+
+  function evaluateGameOver() {
+    const chess = session.chess;
+    if (!chess.isGameOver()) return false;
+
+    session.gameOver = true;
+    session.aiThinking = false;
+    clearSavedGame();
+
+    let info;
+    if (chess.isCheckmate()) {
+      const loser = chess.turn();
+      const winner = loser === 'w' ? 'b' : 'w';
+      const playerWon = winner === session.playerSide;
+      info = {
+        headline: playerWon ? t('game.youWin') : t('game.youLose'),
+        reason: t('game.checkmate'),
+        subtext: winner === 'w' ? t('game.whiteWon') : t('game.blackWon'),
+        outcome: playerWon ? 'win' : 'loss',
+      };
+    } else {
+      let reason = t('game.stalemate');
+      if (chess.isInsufficientMaterial()) reason = t('game.insufficient');
+      else if (chess.isThreefoldRepetition()) reason = t('game.threefold');
+      else if (chess.isDraw()) reason = t('game.fiftyMove');
+      info = {
+        headline: t('game.draw'),
+        reason,
+        subtext: t('game.overTitle'),
+        outcome: 'draw',
+      };
+    }
+
+    updateStatusAndControls();
+    openGameOverModal(info);
+    return true;
+  }
+
+  function applyMoveAndUpdate(moveObj) {
+    const result = session.chess.move(moveObj);
+    if (!result) return null;
+
+    board.setPosition(session.chess.fen(), {
+      highlights: buildHighlights(session.chess),
+      animateMove: { from: result.from, to: result.to },
+    });
+
+    playMoveFeedback(result);
+
+    if (!evaluateGameOver()) {
+      saveCurrentGame(session);
+      updateStatusAndControls();
+    }
+
+    return result;
+  }
+
+  function handlePlayerMove(moveObj) {
+    if (session.gameOver || session.aiThinking || session.chess.turn() !== session.playerSide) {
+      return;
+    }
+    const applied = applyMoveAndUpdate(moveObj);
+    if (!applied) return;
+    if (!session.gameOver) {
+      requestAiMove();
+    }
+  }
+
+  function applyAiMove(move, requestId) {
+    if (!mounted || requestId !== aiRequestId || session.gameOver) return;
+    globalThis.clearTimeout(aiTimeoutTimer);
+    aiTimeoutTimer = null;
+    session.aiThinking = false;
+
+    if (!move) {
+      evaluateGameOver();
+      updateStatusAndControls();
+      return;
+    }
+
+    const applied = applyMoveAndUpdate(move);
+    if (!applied) {
+      // Fallback if worker returned an invalid move
+      const fallback = pickRandomLegalMove(session.chess.fen());
+      if (fallback) applyMoveAndUpdate(fallback);
+    }
+  }
+
+  function applyFallbackAiMove(requestId) {
+    if (!mounted || requestId !== aiRequestId || session.gameOver) return;
+    const fallback = pickRandomLegalMove(session.chess.fen());
+    applyAiMove(fallback, requestId);
+  }
+
+  let aiRequestStart = 0;
+
+  function handleWorkerMessage(event) {
+    const data = event.data;
+    if (!data || data.id !== aiRequestId || !mounted || !session.aiThinking) {
+      return; // Ignore stale replies after undo / restart / leaving
+    }
+    const elapsed = Date.now() - aiRequestStart;
+    const waitMs = Math.max(0, MIN_THINK_MS - elapsed);
+
+    globalThis.clearTimeout(aiDelayTimer);
+    aiDelayTimer = globalThis.setTimeout(() => {
+      if (data.move) {
+        applyAiMove(data.move, data.id);
+      } else {
+        applyFallbackAiMove(data.id);
+      }
+    }, waitMs);
+  }
+
+  function requestAiMove() {
+    if (session.gameOver || session.chess.turn() !== aiSide) return;
+    if (session.chess.isGameOver()) {
+      evaluateGameOver();
+      return;
+    }
+
+    aiRequestId += 1;
+    const currentReqId = aiRequestId;
+    aiRequestStart = Date.now();
+    session.aiThinking = true;
+    updateStatusAndControls();
+
+    const safetyTimeoutMs = levelConfig.timeLimitMs + 2500;
+    globalThis.clearTimeout(aiTimeoutTimer);
+    aiTimeoutTimer = globalThis.setTimeout(() => {
+      applyFallbackAiMove(currentReqId);
+    }, safetyTimeoutMs);
+
+    if (!worker) {
+      createWorker();
+    }
+
+    if (worker) {
+      worker.postMessage({
+        id: currentReqId,
+        fen: session.chess.fen(),
+        history: session.chess.history(),
+        level: levelConfig.id,
+      });
+    } else {
+      // No Worker support fallback
+      aiDelayTimer = globalThis.setTimeout(() => {
+        applyFallbackAiMove(currentReqId);
+      }, MIN_THINK_MS);
+    }
+  }
+
+  function handleUndo() {
+    if (session.aiThinking || session.gameOver) return;
+    const historyLen = session.chess.history().length;
+    if (historyLen === 0) return;
+
+    // Invalidate any pending AI reply immediately
+    aiRequestId += 1;
+
+    // Undo player's move AND AI reply when possible
+    if (session.chess.turn() === session.playerSide && historyLen >= 2) {
+      session.chess.undo();
+      session.chess.undo();
+    } else if (session.chess.turn() !== session.playerSide && historyLen >= 1) {
+      session.chess.undo();
+    } else {
+      return;
+    }
+
+    board.setPosition(session.chess.fen(), { highlights: buildHighlights(session.chess) });
+    if (session.chess.history().length > 0) {
+      saveCurrentGame(session);
+    } else {
+      clearSavedGame();
+    }
+    updateStatusAndControls();
+  }
+
+  function startFreshMatch() {
+    closeGameOver?.();
+    closeGameOver = null;
+    clearSavedGame();
+    aiRequestId += 1;
+    createWorker();
+
+    session.chess = new Chess();
+    session.playerSide = resolveSide(session.options.selectedSide);
+    session.startedAt = Date.now();
+    session.gameOver = false;
+    session.gameOverInfo = null;
+    session.aiThinking = false;
+
+    activeSession = null;
+    void navigate('game', {
+      mode: 'ai',
+      level: session.options.level,
+      side: session.options.selectedSide,
+      restart: true,
+    }, { replace: true, skipGuard: true });
+  }
+
+  async function confirmLeave() {
+    if (session.gameOver || session.chess.history().length === 0 || confirmingLeave) return true;
+    confirmingLeave = true;
+    const res = await showConfirmDialog({
+      title: t('game.leaveTitle'),
+      message: t('game.leaveDesc'),
+      confirmLabel: t('game.leaveConfirm'),
+      cancelLabel: t('game.stay'),
+    });
+    confirmingLeave = false;
+    if (res === 'confirm') {
+      if (session.chess.history().length > 0) {
+        saveCurrentGame(session);
+        await secureStorage.flush();
+      }
+      activeSession = null;
+      return true;
+    }
+    return false;
+  }
+
+  setBeforeLeave(async ({ to }) => {
+    if (to === 'game') return true;
+    return confirmLeave();
+  });
+
+  const handleVisibility = () => {
+    if (!mounted || document.visibilityState !== 'visible') return;
+    if (!session.gameOver && !session.aiThinking && session.chess.turn() === aiSide) {
+      requestAiMove();
+    }
+  };
+  document.addEventListener('visibilitychange', handleVisibility);
+
+  screen.addEventListener('click', async (event) => {
+    const btn = event.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action === 'back') {
+      const allowed = await confirmLeave();
+      if (allowed) {
+        activeSession = null;
+        void navigate('menu', null, { replace: true, skipGuard: true });
+      }
+    } else if (action === 'toggle-lang') {
+      toggleLanguage();
+    } else if (action === 'toggle-sound') {
+      unlockAudio();
+      const active = toggleSound();
+      btn.classList.toggle('icon-btn--active', active);
+      btn.classList.toggle('icon-btn--muted', !active);
+      btn.setAttribute('aria-pressed', String(active));
+      btn.setAttribute('aria-label', active ? t('action.soundOnAria') : t('action.soundOffAria'));
+      btn.innerHTML = active ? ICONS.soundOn : ICONS.soundOff;
+      if (active) playSfx('click');
+    } else if (action === 'undo') {
+      handleUndo();
+    } else if (action === 'history') {
+      historyPanel.toggle();
+    } else if (action === 'restart') {
+      const res = await showConfirmDialog({
+        title: t('game.restartTitle'),
+        message: t('game.restartDesc'),
+        confirmLabel: t('game.restartConfirm'),
+        cancelLabel: t('nav.cancel'),
+        danger: true,
+      });
+      if (res === 'confirm') startFreshMatch();
+    } else if (action === 'resign') {
+      if (session.gameOver) return;
+      const res = await showConfirmDialog({
+        title: t('game.resignTitle'),
+        message: t('game.resignDesc'),
+        confirmLabel: t('game.resignConfirm'),
+        cancelLabel: t('nav.cancel'),
+        danger: true,
+      });
+      if (res === 'confirm') {
+        aiRequestId += 1;
+        session.aiThinking = false;
+        session.gameOver = true;
+        clearSavedGame();
+        playSfx('gameOver');
+        updateStatusAndControls();
+        openGameOverModal({
+          headline: t('game.youLose'),
+          reason: t('game.resigned'),
+          subtext: session.playerSide === 'w' ? t('game.blackWon') : t('game.whiteWon'),
+          outcome: 'loss',
+        });
+      }
     }
   });
 
+  createWorker();
+  updateStatusAndControls();
+
+  // Trigger AI move immediately if it's AI's turn (e.g., player chose Black or resumed on AI turn)
+  if (!session.gameOver && session.chess.turn() === aiSide) {
+    requestAiMove();
+  } else if (session.gameOver && session.gameOverInfo) {
+    openGameOverModal(session.gameOverInfo);
+  }
+
   return () => {
-    setBeforeLeave(null);
+    mounted = false;
+    session.aiThinking = false;
+    terminateWorker();
+    document.removeEventListener('visibilitychange', handleVisibility);
+    closeGameOver?.();
+    board.destroy();
+    if (getCurrentRoute() !== 'game') {
+      setBeforeLeave(null);
+      activeSession = null;
+    }
   };
 }

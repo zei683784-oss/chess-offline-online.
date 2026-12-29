@@ -4,8 +4,15 @@ import { isSoundEnabled, toggleSound, initSfx, playSfx, unlockAudio } from '../a
 import { isHapticsEnabled, toggleHaptics, initHaptics } from '../audio/haptics.js';
 import { goBack, rerenderCurrentRoute } from '../router.js';
 import { attachDialogLightDismissFallback } from './menu.js';
+import { applyBoardTheme } from '../ui/board.js';
 
 const BACK_ICON = `<svg class="back-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
+
+const BOARD_THEMES = [
+  { id: 'obsidian-gold', labelKey: 'theme.obsidianGold', light: '#cdbe9c', dark: '#43464f' },
+  { id: 'classic-walnut', labelKey: 'theme.classicWalnut', light: '#f0d9b5', dark: '#946642' },
+  { id: 'slate-blue', labelKey: 'theme.slateBlue', light: '#d1dce8', dark: '#4b6885' },
+];
 
 /**
  * Render the About & Settings screen.
@@ -17,6 +24,8 @@ export function renderAbout(container) {
   const mode = secureStorage.getMode();
   const soundOn = isSoundEnabled();
   const hapticsOn = isHapticsEnabled();
+  let activeTheme = secureStorage.get('boardTheme', 'obsidian-gold');
+  if (!BOARD_THEMES.some((th) => th.id === activeTheme)) activeTheme = 'obsidian-gold';
 
   const storageNote =
     mode === 'memory-plain' || mode === 'memory-encrypted'
@@ -60,6 +69,31 @@ export function renderAbout(container) {
             >
               ${t('action.langSwitch')}
             </button>
+          </div>
+
+          <div class="setting-row" style="flex-direction: column; align-items: stretch;">
+            <div class="setting-row__info">
+              <span class="setting-row__label">${t('about.boardTheme')}</span>
+              <span class="setting-row__hint">${t('about.boardThemeHint')}</span>
+            </div>
+            <div class="theme-grid" role="group" aria-label="${t('about.boardTheme')}">
+              ${BOARD_THEMES.map(
+                (theme) => `
+                  <button
+                    type="button"
+                    class="theme-pill"
+                    data-theme="${theme.id}"
+                    aria-pressed="${theme.id === activeTheme}"
+                  >
+                    <span class="theme-swatch" aria-hidden="true">
+                      <span style="background-color:${theme.light};"></span>
+                      <span style="background-color:${theme.dark};"></span>
+                    </span>
+                    <span>${t(theme.labelKey)}</span>
+                  </button>
+                `
+              ).join('')}
+            </div>
           </div>
 
           <div class="setting-row">
@@ -160,6 +194,16 @@ export function renderAbout(container) {
   attachDialogLightDismissFallback(resetDialog);
 
   screen.addEventListener('click', (event) => {
+    const themeBtn = event.target.closest('[data-theme]');
+    if (themeBtn) {
+      activeTheme = applyBoardTheme(themeBtn.dataset.theme);
+      secureStorage.set('boardTheme', activeTheme);
+      screen.querySelectorAll('[data-theme]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.theme === activeTheme));
+      });
+      return;
+    }
+
     const btn = event.target.closest('[data-action]');
     if (!btn) return;
     const action = btn.dataset.action;
@@ -185,6 +229,7 @@ export function renderAbout(container) {
     } else if (action === 'confirm-reset') {
       resetDialog.close();
       secureStorage.clear();
+      applyBoardTheme('obsidian-gold');
       initLanguage();
       initSfx();
       initHaptics();

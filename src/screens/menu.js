@@ -1,7 +1,9 @@
 import { t, toggleLanguage } from '../i18n/translations.js';
+import { secureStorage } from '../security/crypto.js';
 import { isSoundEnabled, toggleSound, playSfx, unlockAudio } from '../audio/sfx.js';
 import { navigate } from '../router.js';
 import { CHESS_EMBLEM_SVG } from './splash.js';
+import { SAVED_GAME_KEY } from './game.js';
 
 const AI_LEVELS = [
   { id: 'beginner', labelKey: 'level.beginner', subKey: 'level.beginnerSub' },
@@ -18,6 +20,7 @@ const SIDES = [
 ];
 
 const ICONS = {
+  play: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
   soundOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
   soundOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
   gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1z"/></svg>`,
@@ -56,8 +59,19 @@ export function attachDialogLightDismissFallback(dialog) {
 export function renderMenu(container) {
   const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
   const soundOn = isSoundEnabled();
-  let selectedLevel = 'casual';
-  let selectedSide = 'white';
+  const savedGame = secureStorage.get(SAVED_GAME_KEY);
+  const hasSavedGame = Boolean(
+    savedGame &&
+    typeof savedGame === 'object' &&
+    (savedGame.pgn || (Array.isArray(savedGame.moves) && savedGame.moves.length > 0))
+  );
+  const savedLevel = savedGame?.options?.level || 'casual';
+  const savedMovesCount = Array.isArray(savedGame?.moves) ? savedGame.moves.length : 0;
+
+  let selectedLevel = secureStorage.get('lastLevel', 'casual');
+  if (!AI_LEVELS.some((l) => l.id === selectedLevel)) selectedLevel = 'casual';
+  let selectedSide = secureStorage.get('lastSide', 'white');
+  if (!SIDES.some((s) => s.id === selectedSide)) selectedSide = 'white';
 
   const screen = document.createElement('section');
   screen.className = 'screen screen--entering';
@@ -107,10 +121,23 @@ export function renderMenu(container) {
       </div>
 
       <nav class="menu__actions" aria-label="${t('nav.menu')}">
-        <!-- Reserved extension point for Step 2 "Resume game" button -->
-        <div id="menu-resume-slot" class="menu__resume-slot" data-slot="resume-game"></div>
+        <div id="menu-resume-slot" class="menu__resume-slot" data-slot="resume-game">${
+          hasSavedGame
+            ? `<button type="button" class="menu-card menu-card--primary" data-action="resume-game">
+                <span class="menu-card__icon">${ICONS.play}</span>
+                <span class="menu-card__body">
+                  <span class="menu-card__title">${t('menu.resume')}</span>
+                  <span class="menu-card__desc">${t('menu.resumeDesc', {
+                    level: t(`level.${savedLevel}`),
+                    moves: savedMovesCount,
+                  })}</span>
+                </span>
+                ${ICONS.chevron}
+              </button>`
+            : ''
+        }</div>
 
-        <button type="button" class="menu-card menu-card--primary" data-action="open-ai-setup">
+        <button type="button" class="menu-card ${hasSavedGame ? '' : 'menu-card--primary'}" data-action="open-ai-setup">
           <span class="menu-card__icon">${ICONS.ai}</span>
           <span class="menu-card__body">
             <span class="menu-card__title">${t('menu.playAi')}</span>
@@ -269,6 +296,8 @@ export function renderMenu(container) {
       void navigate('about');
     } else if (action === 'open-learn') {
       void navigate('learn');
+    } else if (action === 'resume-game') {
+      void navigate('game', { resume: true });
     } else if (action === 'open-ai-setup') {
       dialog.showModal();
     } else if (action === 'close-sheet') {
