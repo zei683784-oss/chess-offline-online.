@@ -78,9 +78,15 @@
 }
 
 .lesson-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
+}
+
+@media (orientation: portrait) {
+  .lesson-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 .lesson-row {
@@ -163,29 +169,42 @@
    Lesson / Puzzle Player View
    ============================================================ */
 .learn-player-screen {
+  block-size: 100dvh;
   min-block-size: 100dvh;
   inline-size: 100%;
   display: flex;
   flex-direction: column;
   padding-block-start: max(var(--space-2), var(--safe-top));
-  padding-block-end: max(var(--space-3), var(--safe-bottom));
-  padding-inline-start: max(var(--space-1), var(--safe-inline-start));
-  padding-inline-end: max(var(--space-1), var(--safe-inline-end));
+  padding-block-end: max(var(--space-2), var(--safe-bottom));
+  padding-inline-start: max(var(--space-3), var(--safe-inline-start));
+  padding-inline-end: max(var(--space-3), var(--safe-inline-end));
 }
 
 .learn-player__inner {
   inline-size: 100%;
-  max-inline-size: 32rem;
+  max-inline-size: 62rem;
+  block-size: 100%;
   margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(14rem, min(calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom)), 56vw)) minmax(15rem, 1fr);
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
+  align-items: start;
+  align-content: center;
   min-inline-size: 0;
 }
 
+.learn-player__inner .game-playfield {
+  grid-column: 1;
+  grid-row: 1 / span 6;
+  align-self: center;
+}
+
+.learn-player__inner > :not(.game-playfield) {
+  grid-column: 2;
+}
+
 .learn-prompt {
-  margin-inline: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-border-subtle);
@@ -210,14 +229,13 @@
 }
 
 .learn-feedback {
-  margin-inline: var(--space-2);
   padding-block: var(--space-2);
   padding-inline: var(--space-3);
   border-radius: var(--radius-md);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   border: 1px solid transparent;
-  min-block-size: 2.5rem;
+  min-block-size: 2.25rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -230,8 +248,8 @@
 
 .learn-feedback--good {
   background-color: var(--color-success-soft);
-  border-color: rgba(91, 194, 140, 0.45);
-  color: #a9f0c8;
+  border-color: rgba(129, 182, 76, 0.45);
+  color: #b7ea83;
 }
 
 .learn-feedback--bad {
@@ -250,7 +268,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
-  padding-inline: var(--space-2);
   margin-block-start: var(--space-1);
 }
 
@@ -259,16 +276,15 @@
 }
 
 .learn-explain {
-  margin-inline: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-lg);
-  border: 1px solid rgba(91, 194, 140, 0.4);
-  background-color: rgba(91, 194, 140, 0.08);
+  border: 1px solid rgba(129, 182, 76, 0.4);
+  background-color: rgba(129, 182, 76, 0.1);
   font-size: var(--font-size-sm);
   color: var(--color-text-primary);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .learn-explain[hidden] {
@@ -280,22 +296,26 @@
   color: var(--color-success);
 }
 
-@media (orientation: landscape) and (max-height: 32rem) {
+/* Portrait fallback for Learn player */
+@media (orientation: portrait) {
+  .learn-player-screen {
+    block-size: auto;
+    padding-inline-start: max(var(--space-1), var(--safe-inline-start));
+    padding-inline-end: max(var(--space-1), var(--safe-inline-end));
+  }
+
   .learn-player__inner {
-    max-inline-size: 56rem;
-    display: grid;
-    grid-template-columns: minmax(14rem, calc(100dvh - 1.5rem)) minmax(14rem, 1fr);
-    column-gap: var(--space-4);
-    align-items: start;
+    display: flex;
+    flex-direction: column;
+    max-inline-size: 32rem;
+    block-size: auto;
+    align-items: stretch;
   }
 
-  .learn-player__inner .game-playfield {
-    grid-column: 1;
-    grid-row: 1 / span 6;
-    align-self: center;
-  }
-
-  .learn-player__inner > :not(.game-playfield) {
-    grid-column: 2;
+  .learn-prompt,
+  .learn-feedback,
+  .learn-explain,
+  .learn-controls {
+    margin-inline: var(--space-2);
   }
 }

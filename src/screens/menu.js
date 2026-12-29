@@ -78,49 +78,56 @@ export function renderMenu(container) {
   screen.setAttribute('aria-label', t('nav.menu'));
 
   screen.innerHTML = `
-    <div class="screen__inner">
-      <header class="topbar">
-        <div class="topbar__group">
-          <button
-            type="button"
-            class="icon-btn"
-            data-action="toggle-lang"
-            aria-label="${t('action.langSwitchAria')}"
-          >
-            ${t('action.langSwitch')}
-          </button>
-        </div>
-        <div class="topbar__group">
-          <button
-            type="button"
-            class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
-            data-action="toggle-sound"
-            data-no-click-sfx="true"
-            aria-pressed="${soundOn}"
-            aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
-          >
-            ${soundOn ? ICONS.soundOn : ICONS.soundOff}
-          </button>
-          <button
-            type="button"
-            class="icon-btn"
-            data-action="open-about"
-            aria-label="${t('action.settingsAria')}"
-          >
-            ${ICONS.gear}
-          </button>
-        </div>
-      </header>
+    <div class="screen__inner menu-shell">
+      <aside class="menu-shell__side">
+        <header class="topbar menu-topbar">
+          <div class="topbar__group">
+            <button
+              type="button"
+              class="icon-btn"
+              data-action="toggle-lang"
+              aria-label="${t('action.langSwitchAria')}"
+            >
+              ${t('action.langSwitch')}
+            </button>
+          </div>
+          <div class="topbar__group">
+            <button
+              type="button"
+              class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
+              data-action="toggle-sound"
+              data-no-click-sfx="true"
+              aria-pressed="${soundOn}"
+              aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
+            >
+              ${soundOn ? ICONS.soundOn : ICONS.soundOff}
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              data-action="open-about"
+              aria-label="${t('action.settingsAria')}"
+            >
+              ${ICONS.gear}
+            </button>
+          </div>
+        </header>
 
-      <div class="menu__hero">
-        <div class="menu__emblem">${CHESS_EMBLEM_SVG}</div>
-        <div class="menu__hero-text">
-          <h1 class="menu__title">${t('app.title')}</h1>
-          <p class="menu__tagline">${t('app.subtitle')}</p>
+        <div class="menu__hero">
+          <div class="menu__emblem">${CHESS_EMBLEM_SVG}</div>
+          <div class="menu__hero-text">
+            <h1 class="menu__title">${t('app.title')}</h1>
+            <p class="menu__tagline">${t('app.subtitle')}</p>
+          </div>
         </div>
-      </div>
 
-      <nav class="menu__actions" aria-label="${t('nav.menu')}">
+        <footer class="menu__footer">
+          <p class="credit-line">${t('app.credit')}</p>
+          <p class="menu__version ltr">${t('app.version', { version })}</p>
+        </footer>
+      </aside>
+
+      <nav class="menu__actions menu-shell__main" aria-label="${t('nav.menu')}">
         <div id="menu-resume-slot" class="menu__resume-slot" data-slot="resume-game">${
           hasSavedGame
             ? `<button type="button" class="menu-card menu-card--primary" data-action="resume-game">
@@ -146,6 +153,15 @@ export function renderMenu(container) {
           ${ICONS.chevron}
         </button>
 
+        <button type="button" class="menu-card" data-action="open-multiplayer">
+          <span class="menu-card__icon">${ICONS.wifi}</span>
+          <span class="menu-card__body">
+            <span class="menu-card__title">${t('menu.multiplayer')}</span>
+            <span class="menu-card__desc">${t('menu.multiplayerDesc')}</span>
+          </span>
+          ${ICONS.chevron}
+        </button>
+
         <button type="button" class="menu-card" data-action="open-learn">
           <span class="menu-card__icon">${ICONS.learn}</span>
           <span class="menu-card__body">
@@ -155,20 +171,15 @@ export function renderMenu(container) {
           ${ICONS.chevron}
         </button>
 
-        <button type="button" class="menu-card" data-action="open-multiplayer">
-          <span class="menu-card__icon">${ICONS.wifi}</span>
+        <button type="button" class="menu-card" data-action="open-about">
+          <span class="menu-card__icon">${ICONS.gear}</span>
           <span class="menu-card__body">
-            <span class="menu-card__title">${t('menu.multiplayer')}</span>
-            <span class="menu-card__desc">${t('menu.multiplayerDesc')}</span>
+            <span class="menu-card__title">${t('about.title')}</span>
+            <span class="menu-card__desc">${t('about.boardTheme')} • ${t('about.language')}</span>
           </span>
           ${ICONS.chevron}
         </button>
       </nav>
-
-      <footer class="menu__footer">
-        <p class="credit-line">${t('app.credit')}</p>
-        <p class="menu__version ltr">${t('app.version', { version })}</p>
-      </footer>
     </div>
 
     <dialog class="sheet" closedby="any" aria-labelledby="ai-setup-title">

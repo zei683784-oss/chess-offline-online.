@@ -68,7 +68,7 @@ async function bootstrap() {
 
   await secureStorage.init();
 
-  applyBoardTheme(secureStorage.get('boardTheme', 'obsidian-gold'));
+  applyBoardTheme(secureStorage.get('boardTheme', 'classic-green'));
   initLanguage();
   initSfx();
   initHaptics();

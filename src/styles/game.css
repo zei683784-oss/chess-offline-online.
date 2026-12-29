@@ -1,31 +1,51 @@
 /* ============================================================
-   Game Screen Layout (mobile-first, safe-area & landscape aware)
+   Game Screen Layout — Landscape-First Side-by-Side (zero scroll)
    ============================================================ */
 .game-screen {
+  block-size: 100dvh;
   min-block-size: 100dvh;
   inline-size: 100%;
   display: flex;
   flex-direction: column;
   padding-block-start: max(var(--space-2), var(--safe-top));
-  padding-block-end: max(var(--space-3), var(--safe-bottom));
-  padding-inline-start: max(var(--space-1), var(--safe-inline-start));
-  padding-inline-end: max(var(--space-1), var(--safe-inline-end));
+  padding-block-end: max(var(--space-2), var(--safe-bottom));
+  padding-inline-start: max(var(--space-3), var(--safe-inline-start));
+  padding-inline-end: max(var(--space-3), var(--safe-inline-end));
 }
 
 .game-screen__inner {
   inline-size: 100%;
-  max-inline-size: 32rem;
+  max-inline-size: 62rem;
+  block-size: 100%;
   margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(14rem, min(calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom)), 56vw)) minmax(15rem, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+  column-gap: var(--space-4);
+  row-gap: var(--space-2);
+  align-items: center;
   min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.game-playfield {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
 }
 
 .game-topbar {
-  padding-inline: var(--space-2);
+  grid-column: 2;
+  grid-row: 1;
+  padding-inline: 0;
   min-block-size: var(--touch-min);
+  flex-wrap: nowrap;
 }
 
 .game-topbar__center {
@@ -40,10 +60,19 @@
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-bold);
   color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+/* Opponent bar at top of right column */
+.player-bar[data-bar="top"] {
+  grid-column: 2;
+  grid-row: 2;
 }
 
 /* Status & thinking banner */
 .game-status {
+  grid-column: 2;
+  grid-row: 3;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -51,8 +80,7 @@
   min-block-size: 2rem;
   padding-block: var(--space-1);
   padding-inline: var(--space-3);
-  margin-inline: var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background-color: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
   font-size: var(--font-size-sm);
@@ -61,18 +89,54 @@
 }
 
 .game-status--turn {
-  color: var(--color-gold-300);
+  color: var(--color-text-primary);
   border-color: var(--color-border-default);
 }
 
 .game-status--check {
-  color: #ffb0b0;
+  color: #ffc2c2;
   background-color: var(--color-danger-soft);
-  border-color: rgba(226, 100, 100, 0.45);
+  border-color: rgba(226, 100, 100, 0.5);
 }
 
 .game-status--thinking {
   color: var(--color-gold-300);
+}
+
+/* Move history fills flexible center row in landscape without overflowing */
+.history-panel {
+  grid-column: 2;
+  grid-row: 4;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  max-block-size: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background-color: var(--color-bg-base);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  align-self: stretch;
+}
+
+.history-panel[hidden] {
+  display: none;
+}
+
+/* Player bar pinned above controls */
+.player-bar[data-bar="bottom"] {
+  grid-column: 2;
+  grid-row: 5;
+}
+
+/* Action buttons pinned cleanly at bottom of right column */
+.game-controls {
+  grid-column: 2;
+  grid-row: 6;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
 .thinking-dots {
@@ -110,7 +174,11 @@
   justify-content: space-between;
   gap: var(--space-2);
   padding-inline: var(--space-2);
-  min-block-size: 2rem;
+  padding-block: 2px;
+  min-block-size: 1.9rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-base);
+  border: 1px solid var(--color-border-subtle);
 }
 
 .player-bar__meta {
@@ -124,20 +192,20 @@
   inline-size: 0.75rem;
   block-size: 0.75rem;
   border-radius: 50%;
-  border: 1.5px solid var(--color-border-strong);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
   flex-shrink: 0;
 }
 
 .player-bar__dot--w {
-  background-color: var(--piece-white-fill);
+  background-color: #ffffff;
 }
 
 .player-bar__dot--b {
-  background-color: var(--piece-black-fill);
+  background-color: #2b2b2b;
 }
 
 .player-bar__name {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
   white-space: nowrap;
@@ -146,8 +214,8 @@
 .player-bar__captured {
   display: flex;
   align-items: center;
-  gap: 2px;
-  min-block-size: 1.35rem;
+  gap: 1px;
+  min-block-size: 1.25rem;
   overflow: hidden;
   flex: 1 1 auto;
   justify-content: flex-end;
@@ -155,9 +223,9 @@
 
 .captured-piece {
   display: inline-flex;
-  inline-size: 1.1rem;
-  block-size: 1.1rem;
-  margin-inline-start: -3px;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin-inline-start: -4px;
 }
 
 .captured-piece:first-child {
@@ -172,37 +240,29 @@
 .material-diff {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
-  color: var(--color-gold-300);
-  margin-inline-start: var(--space-1);
+  color: var(--color-text-secondary);
+  margin-inline-start: var(--space-2);
 }
 
 /* ============================================================
-   Chessboard Component (always LTR, never mirrored)
+   Chessboard Component (Chess.com Classic clarity, always LTR)
    ============================================================ */
-.game-playfield {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  align-items: center;
-  inline-size: 100%;
-}
-
 .board-wrap {
-  inline-size: min(100%, 30rem);
+  inline-size: min(100%, calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom)));
   aspect-ratio: 1 / 1;
-  padding: 2px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background-color: var(--board-frame);
-  border: 1.5px solid var(--board-frame-border);
+  border: 1px solid var(--board-frame-border);
   box-shadow: var(--shadow-lg);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   overscroll-behavior: contain;
+  overflow: hidden;
 }
 
 .board-wrap--locked {
-  opacity: 0.96;
+  opacity: 0.98;
 }
 
 .board {
@@ -212,8 +272,6 @@
   grid-template-rows: repeat(8, minmax(0, 1fr));
   inline-size: 100%;
   block-size: 100%;
-  border-radius: calc(var(--radius-md) - 3px);
-  overflow: hidden;
   direction: ltr;
   touch-action: manipulation;
 }
@@ -241,12 +299,20 @@
   background-color: var(--board-dark);
 }
 
-.sq--light.sq--last-move {
+.sq--light.sq--last-move::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   background-color: var(--board-last-move-light);
+  pointer-events: none;
 }
 
-.sq--dark.sq--last-move {
+.sq--dark.sq--last-move::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   background-color: var(--board-last-move-dark);
+  pointer-events: none;
 }
 
 .sq--selected::before {
@@ -261,7 +327,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle, var(--board-check-glow) 0%, rgba(226, 78, 78, 0.25) 68%, transparent 100%);
+  background: radial-gradient(circle, var(--board-check-glow) 0%, rgba(235, 64, 52, 0.35) 58%, transparent 88%);
   pointer-events: none;
 }
 
@@ -274,8 +340,8 @@
 .sq--hint::after {
   content: "";
   position: absolute;
-  inline-size: 30%;
-  block-size: 30%;
+  inline-size: 32%;
+  block-size: 32%;
   border-radius: 50%;
   background-color: var(--board-hint-dot);
   pointer-events: none;
@@ -285,9 +351,9 @@
 .sq--capture::after {
   content: "";
   position: absolute;
-  inset: 6%;
+  inset: 4%;
   border-radius: 50%;
-  border: 4px solid var(--board-capture-ring);
+  border: 4.5px solid var(--board-capture-ring);
   pointer-events: none;
   z-index: 3;
 }
@@ -296,7 +362,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background-color: rgba(91, 194, 140, 0.42);
+  background-color: rgba(129, 182, 76, 0.52);
   pointer-events: none;
 }
 
@@ -304,7 +370,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background-color: rgba(226, 100, 100, 0.45);
+  background-color: rgba(226, 82, 82, 0.55);
   pointer-events: none;
 }
 
@@ -312,7 +378,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background-color: rgba(242, 212, 139, 0.42);
+  background-color: rgba(255, 212, 59, 0.55);
   pointer-events: none;
 }
 
@@ -322,11 +388,12 @@
   z-index: 4;
 }
 
+/* Staunton pieces fill ~85% of square cleanly with subtle Chess.com drop shadow */
 .sq__piece {
   position: relative;
   z-index: 2;
-  inline-size: 88%;
-  block-size: 88%;
+  inline-size: 86%;
+  block-size: 86%;
   display: grid;
   place-items: center;
   pointer-events: none;
@@ -335,6 +402,7 @@
 .piece-svg {
   inline-size: 100%;
   block-size: 100%;
+  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.25));
 }
 
 .board-ghost-piece {
@@ -343,17 +411,18 @@
   pointer-events: none;
   display: grid;
   place-items: center;
-  padding: 5%;
+  padding: 6%;
 }
 
+/* Crisp opposite-color Chess.com-style coordinates inside edge squares */
 .sq__coord {
   position: absolute;
   z-index: 1;
-  font-size: 0.5625rem;
+  font-size: 0.625rem;
   font-weight: var(--font-weight-bold);
   line-height: 1;
   pointer-events: none;
-  opacity: 0.85;
+  letter-spacing: 0;
 }
 
 .sq--light .sq__coord {
@@ -377,14 +446,6 @@
 /* ============================================================
    Game Controls Row (48px+ touch targets)
    ============================================================ */
-.game-controls {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
-  padding-inline: var(--space-2);
-  margin-block-start: var(--space-1);
-}
-
 .ctrl-btn {
   display: flex;
   flex-direction: column;
@@ -392,7 +453,7 @@
   justify-content: center;
   gap: 2px;
   min-block-size: var(--touch-min);
-  padding-block: var(--space-2);
+  padding-block: var(--space-1);
   padding-inline: var(--space-1);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border-subtle);
@@ -420,7 +481,7 @@
   color: var(--color-text-muted);
   background-color: var(--color-surface-disabled);
   border-color: var(--color-border-muted);
-  opacity: 0.65;
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
@@ -431,52 +492,39 @@
 }
 
 .ctrl-btn svg {
-  inline-size: 1.2rem;
-  block-size: 1.2rem;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
 }
 
 /* ============================================================
    Move History Drawer (always LTR)
    ============================================================ */
-.history-panel {
-  inline-size: calc(100% - var(--space-4));
-  max-block-size: 12rem;
-  margin-inline: var(--space-2);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-border-default);
-  background-color: var(--color-bg-elevated);
-  box-shadow: var(--shadow-md);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.history-panel[hidden] {
-  display: none;
-}
-
 .history-panel__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding-inline-start: var(--space-3);
   border-block-end: 1px solid var(--color-border-muted);
+  min-block-size: 2.25rem;
 }
 
 .history-panel__title {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-gold-300);
+  color: var(--color-text-secondary);
 }
 
 .history-panel__close {
   border: 0;
   background: transparent;
+  min-block-size: 2.25rem;
+  min-inline-size: 2.25rem;
 }
 
 .history-panel__list {
   padding: var(--space-2) var(--space-3);
   overflow-y: auto;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -487,14 +535,15 @@
 .history-panel__empty {
   color: var(--color-text-muted);
   text-align: center;
-  padding-block: var(--space-3);
+  padding-block: var(--space-2);
+  font-size: var(--font-size-xs);
 }
 
 .history-row {
   display: grid;
-  grid-template-columns: 2.5rem 1fr 1fr;
+  grid-template-columns: 2.25rem 1fr 1fr;
   gap: var(--space-2);
-  padding-block: 2px;
+  padding-block: 1px;
 }
 
 .history-row__num {
@@ -573,13 +622,13 @@
 
 .gameover__badge--win {
   background-color: var(--color-success-soft);
-  color: var(--color-success);
-  border-color: rgba(91, 194, 140, 0.45);
+  color: #b7ea83;
+  border-color: rgba(129, 182, 76, 0.45);
 }
 
 .gameover__badge--loss {
   background-color: var(--color-danger-soft);
-  color: #ffb8b8;
+  color: #ffc2c2;
   border-color: rgba(226, 100, 100, 0.45);
 }
 
@@ -598,27 +647,29 @@
   max-inline-size: 18rem;
 }
 
-/* Theme swatch pills inside About / Settings */
+/* 4-theme swatch grid inside About / Settings */
 .theme-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin-block-start: var(--space-2);
 }
 
 .theme-pill {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: var(--space-1);
+  justify-content: flex-start;
+  gap: var(--space-2);
   min-block-size: var(--touch-min);
-  padding: var(--space-2);
+  padding-inline: var(--space-3);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border-muted);
   background-color: var(--color-surface);
   color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
+  text-align: start;
   cursor: pointer;
 }
 
@@ -629,13 +680,14 @@
 }
 
 .theme-swatch {
-  inline-size: 2.25rem;
+  inline-size: 2rem;
   block-size: 1.25rem;
-  border-radius: 4px;
+  border-radius: 3px;
   display: grid;
   grid-template-columns: 1fr 1fr;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
 }
 
 @keyframes check-pulse {
@@ -659,37 +711,47 @@
 }
 
 /* ============================================================
-   Landscape Game Layout
+   Web Portrait Fallback (keeps vertical layout unbroken)
    ============================================================ */
-@media (orientation: landscape) and (max-height: 32rem) {
-  .game-screen__inner {
-    max-inline-size: 56rem;
-    display: grid;
-    grid-template-columns: minmax(14rem, calc(100dvh - 1.5rem)) minmax(14rem, 1fr);
-    grid-template-rows: auto auto auto auto 1fr;
-    column-gap: var(--space-4);
-    align-items: start;
+@media (orientation: portrait) {
+  .game-screen {
+    block-size: auto;
+    padding-inline-start: max(var(--space-1), var(--safe-inline-start));
+    padding-inline-end: max(var(--space-1), var(--safe-inline-end));
   }
 
-  .game-playfield {
-    grid-column: 1;
-    grid-row: 1 / -1;
-    align-self: center;
+  .game-screen__inner {
+    display: flex;
+    flex-direction: column;
+    max-inline-size: 32rem;
+    block-size: auto;
+    gap: var(--space-2);
+    align-items: stretch;
+  }
+
+  .game-topbar {
+    padding-inline: var(--space-2);
+  }
+
+  .game-status {
+    margin-inline: var(--space-2);
+  }
+
+  .player-bar {
+    margin-inline: var(--space-2);
   }
 
   .board-wrap {
-    inline-size: min(100%, calc(100dvh - 1.5rem));
+    inline-size: min(100%, 30rem);
   }
 
-  .game-topbar,
-  .game-status,
-  .player-bar,
-  .game-controls,
-  .history-panel {
-    grid-column: 2;
+  .game-controls {
+    padding-inline: var(--space-2);
   }
 
   .history-panel {
-    max-block-size: 8.5rem;
+    inline-size: calc(100% - var(--space-4));
+    max-block-size: 12rem;
+    margin-inline: var(--space-2);
   }
 }

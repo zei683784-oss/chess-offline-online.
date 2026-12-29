@@ -6,6 +6,9 @@
   flex-direction: column;
   gap: var(--space-3);
   margin-block-start: var(--space-2);
+  max-inline-size: 46rem;
+  inline-size: 100%;
+  margin-inline: auto;
 }
 
 .mp-notice {

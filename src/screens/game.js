@@ -153,6 +153,11 @@ export function renderGame(container, params) {
   let session;
   let preserveHistoryOpen = false;
 
+  const isLandscape =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(orientation: landscape)').matches;
+
   if (params?.resume) {
     const saved = getSavedGame();
     if (saved) {
@@ -169,7 +174,9 @@ export function renderGame(container, params) {
         gameOver: false,
         gameOverInfo: null,
         aiThinking: false,
+        historyOpen: isLandscape,
       };
+      preserveHistoryOpen = session.historyOpen;
     }
   } else if (activeSession && params?.__sameSession) {
     session = activeSession;
@@ -202,8 +209,9 @@ export function renderGame(container, params) {
       gameOver: false,
       gameOverInfo: null,
       aiThinking: false,
-      historyOpen: false,
+      historyOpen: isLandscape,
     };
+    preserveHistoryOpen = session.historyOpen;
   }
 
   activeSession = session;
@@ -775,6 +783,13 @@ function renderLanGame(container, params) {
   const localSide = role === 'host' ? 'w' : 'b';
   const opponentSide = localSide === 'w' ? 'b' : 'w';
   const soundOn = isSoundEnabled();
+  const isLandscape =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(orientation: landscape)').matches;
+  if (lanSession._uiHistoryOpen === undefined) {
+    lanSession._uiHistoryOpen = isLandscape;
+  }
   const preserveHistoryOpen = Boolean(lanSession._uiHistoryOpen);
 
   let mounted = true;

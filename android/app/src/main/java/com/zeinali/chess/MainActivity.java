@@ -14,7 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LocalLanPlugin.class);
         super.onCreate(savedInstanceState);
 
-        int obsidian = Color.parseColor("#0b0c0f");
+        int obsidian = Color.parseColor("#1e1e1c");
         Window window = getWindow();
         window.setStatusBarColor(obsidian);
         window.setNavigationBarColor(obsidian);

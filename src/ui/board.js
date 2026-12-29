@@ -7,91 +7,22 @@
 
 import { Chess } from 'chess.js';
 import { t } from '../i18n/translations.js';
+import { getPieceSvg } from './pieces.js';
+
+export { getPieceSvg };
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
 
-/**
- * Clean, high-contrast Staunton-inspired inline SVG chess pieces.
- * Colors come from theme CSS variables so pieces remain legible on every theme.
- */
-function makePieceSvg(type, color) {
-  const isWhite = color === 'w';
-  const fill = isWhite ? 'var(--piece-white-fill)' : 'var(--piece-black-fill)';
-  const stroke = isWhite ? 'var(--piece-white-stroke)' : 'var(--piece-black-stroke)';
-  const detail = isWhite ? 'var(--piece-white-detail)' : 'var(--piece-black-detail)';
-  const sw = isWhite ? '1.8' : '1.5';
-
-  const paths = {
-    p: `
-      <circle cx="22.5" cy="12" r="4.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-      <path d="M16 25c0-4 2.5-6.8 6.5-6.8S29 21 29 25c0 2.6-1.2 4.6-3 5.8 3.2 1.8 5.5 5 6 9.2H13c.5-4.2 2.8-7.4 6-9.2-1.8-1.2-3-3.2-3-5.8z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M15.5 36.5h14" stroke="${detail}" stroke-width="1.6" stroke-linecap="round"/>
-    `,
-    r: `
-      <path d="M11 10h4v4h5v-4h5v4h5v-4h4v8l-3 3v12l4 3v4H10v-4l4-3V21l-3-3v-8z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M14 21h17M14 33h17M11 36.5h23" stroke="${detail}" stroke-width="1.4" stroke-linecap="round"/>
-    `,
-    n: `
-      <path d="M13 40h20v-4c-1-3-3-5-2-9 1-4.5 3.5-8.5 1-14-1.8-4-6-6.2-10-6.5l-1-3.5c-1.8.8-2.8 2.2-3.4 4-3.8 1.5-6.6 5-7.6 10-.5 2.5 1 4.2 3.2 4.2l4.8-.3c.5 1.8-.4 3.4-2.2 4.4-2.4 1.3-4.2 3.8-4.2 7.2V36l1.4 4z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <circle cx="19.5" cy="14" r="1.4" fill="${stroke}"/>
-      <path d="M22.5 10c4.8 1.4 7.5 6.2 7 12.2M13 36h19.5" stroke="${detail}" stroke-width="1.5" stroke-linecap="round"/>
-    `,
-    b: `
-      <circle cx="22.5" cy="7.5" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-      <path d="M22.5 10c-5.5 4.2-7.5 9.8-6 15.2.8 2.8 2.4 4.8 4 6-3.2 1.2-5.5 3.4-6.5 6.3H31c-1-2.9-3.3-5.1-6.5-6.3 1.6-1.2 3.2-3.2 4-6 1.5-5.4-.5-11-6-15.2z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M12 40h21v-2.5H12V40z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M22.5 16v7M19 19.5h7" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round"/>
-      <path d="M16.5 32.5h12" stroke="${detail}" stroke-width="1.5" stroke-linecap="round"/>
-    `,
-    q: `
-      <circle cx="8" cy="14" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-      <circle cx="15" cy="10" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-      <circle cx="22.5" cy="8.5" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-      <circle cx="30" cy="10" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-      <circle cx="37" cy="14" r="2.3" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-      <path d="M9.5 16.5l4 13.5h18l4-13.5-7 7.5-6-12.5-6 12.5-7-7.5z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M12.5 30h20l1.5 6.5c0 2-1 3.5-2.5 3.5h-18c-1.5 0-2.5-1.5-2.5-3.5L12.5 30z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M13 33.5h19M12.5 36.8h20" stroke="${detail}" stroke-width="1.4" stroke-linecap="round"/>
-    `,
-    k: `
-      <path d="M22.5 5v8M18.5 8.5h8" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round"/>
-      <path d="M22.5 13c-3.5-1.8-7.5-1-9 2.5-1.8 4.2 1 9 4.5 12h9c3.5-3 6.3-7.8 4.5-12-1.5-3.5-5.5-4.3-9-2.5z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M13.5 19c-4.2-2-7.5 1-6.5 5.8.8 3.6 3.8 6.4 6.5 7.7M31.5 19c4.2-2 7.5 1 6.5 5.8-.8 3.6-3.8 6.4-6.5 7.7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M12 31h21l1 5.5c0 2-1.2 3.5-3 3.5H14c-1.8 0-3-1.5-3-3.5L12 31z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-      <path d="M12.5 34h20M12 37h21" stroke="${detail}" stroke-width="1.4" stroke-linecap="round"/>
-    `,
-  };
-
-  return `<svg class="piece-svg" viewBox="0 0 45 45" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${paths[type]}</svg>`;
-}
-
-const PIECE_SVGS = {};
-for (const c of ['w', 'b']) {
-  for (const p of ['p', 'n', 'b', 'r', 'q', 'k']) {
-    PIECE_SVGS[`${c}${p}`] = makePieceSvg(p, c);
-  }
-}
-
-/**
- * Return the inline SVG markup for a chess piece code (e.g., 'wp', 'bk').
- * @param {'w'|'b'} color
- * @param {'p'|'n'|'b'|'r'|'q'|'k'} type
- * @returns {string}
- */
-export function getPieceSvg(color, type) {
-  return PIECE_SVGS[`${color}${type}`] || '';
-}
-
-export const BOARD_THEME_IDS = ['obsidian-gold', 'classic-walnut', 'slate-blue'];
+export const BOARD_THEME_IDS = ['classic-green', 'tournament-wood', 'ocean-slate', 'night-comfort'];
 
 /**
  * Apply a board theme preset via documentElement data attribute.
  * @param {string} themeId
- * @returns {'obsidian-gold' | 'classic-walnut' | 'slate-blue'}
+ * @returns {'classic-green' | 'tournament-wood' | 'ocean-slate' | 'night-comfort'}
  */
 export function applyBoardTheme(themeId) {
-  const normalized = BOARD_THEME_IDS.includes(themeId) ? themeId : 'obsidian-gold';
+  const normalized = BOARD_THEME_IDS.includes(themeId) ? themeId : 'classic-green';
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.dataset.boardTheme = normalized;
   }
