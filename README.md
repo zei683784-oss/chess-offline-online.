@@ -1,38 +1,36 @@
 # Royal Chess — الشطرنج الملكي
 
-A mobile-first, bilingual (Arabic RTL / English LTR), offline-capable Chess web application built with Vite and vanilla JavaScript (ES modules).
+A mobile-first, bilingual (Arabic RTL / English LTR), offline-capable Chess Progressive Web App (PWA) built with Vite, vanilla JavaScript (ES modules), and `chess.js`.
 
 **Author:** Zein Ali (زين علي)
 
-## Status
+## Features (Phase 1 Complete)
 
-Step 1 of 4 complete:
-- Design system with obsidian/charcoal surfaces and gold/amber accents
-- Bilingual EN/AR i18n with instant RTL/LTR switching and persistence
-- Native Web Crypto local encryption layer (`secureStorage`)
-- Hash-based router (`#/splash`, `#/menu`, `#/game`, `#/learn`, `#/about`) with Android back-button support
-- Animated Splash screen, Main Menu (with AI setup sheet and reserved Resume slot), placeholder Game & Learn screens, and About/Settings panel
-- Synthesized Web Audio SFX and haptic feedback
-- PWA manifest & Workbox service worker (`vite-plugin-pwa`)
-- GitHub Pages deploy workflow
-
-Upcoming steps add the interactive chessboard & offline AI (Step 2), Learn & Tactics (Step 3), and final deployment polish (Step 4).
+- **Design System & Bilingual UI**: Obsidian/charcoal surfaces with gold/amber accents, 3 board themes (`Obsidian Gold`, `Classic Walnut`, `Slate Blue`), CSS logical properties everywhere, 48px+ touch targets, safe-area insets, landscape layout, and `prefers-reduced-motion` support. Instant EN (LTR) / AR (RTL) switching while keeping the chessboard, coordinates, and SAN history strictly `dir="ltr"`.
+- **Full Chess Game & Offline AI**: Complete `chess.js` rules (check, checkmate, stalemate, castling, en passant, promotion picker, threefold repetition, 50-move rule, insufficient material). 5-level iterative-deepening alpha-beta minimax AI with quiescence search running in a dedicated ES module Web Worker, move history drawer, captured pieces with material advantage, undo (player + AI reply), restart/resign confirms, synthesized Web Audio SFX, haptics, and automatic encrypted game saving with **Resume Game**.
+- **Learn & Tactics**: 3 progressive tiers (22 validated items) — Piece Movement (`6`), Special Rules (`4`), and Tactics & Puzzles (`3` Forks, `3` Pins, `3` Skewers, `3` Mate in 1) — with 2-tap hints, reset, instant feedback, explanations, and persistent progress.
+- **Navigation & PWA**: Hash-based router (`#/splash`, `#/menu`, `#/game`, `#/learn`, `#/about`) with Android/browser Back-button support, Web App Manifest, and Workbox offline precaching (`vite-plugin-pwa`).
 
 ## Scripts
 
 ```bash
-npm install        # Install dependencies
-npm run dev        # Start Vite dev server
-npm run build      # Build production bundle into dist/
-npm run preview    # Preview the production build locally
-npm run check:i18n # Verify EN/AR dictionary key parity and non-empty strings
-npm run test:crypto# Run Web Crypto tests (Node 20+)
-npm run make:icons # Regenerate PNG app icons in public/icons/
+npm ci                   # Clean install from package-lock.json (used in CI)
+npm run dev              # Start Vite dev server
+npm run build            # Build production bundle into dist/
+npm run preview          # Preview the production build locally
+npm run check:i18n       # Verify EN/AR dictionary key parity and non-empty strings
+npm run test:crypto      # Run Web Crypto tests (Node 20+)
+npm run test:ai          # Run AI legality, time-cap, and full-game tests
+npm run validate:puzzles # Validate all lesson/puzzle FENs, solutions, mates, and i18n keys
+npm run make:icons       # Regenerate PNG app icons in public/icons/
 ```
 
-## Deployment
+## Build & Deployment
 
-Pushing to `main` triggers `.github/workflows/deploy.yml`, which runs `npm ci`, builds with `base: './'`, and deploys `dist/` to GitHub Pages. `package-lock.json` is committed and must remain tracked for `npm ci`.
+Pushing to `main` triggers `.github/workflows/deploy.yml`, which runs `npm ci`, builds with `base: './'` (so assets and the AI worker resolve under GitHub Pages sub-paths), and deploys `dist/` to GitHub Pages via `actions/deploy-pages`.
+
+- `package-lock.json` is committed and must remain tracked for `npm ci`.
+- On a new repository, enable Pages in **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 ## Local Encryption Threat Model
 
