@@ -1,0 +1,399 @@
+/* ============================================================
+   Splash Screen
+   ============================================================ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-splash);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding-block-start: max(var(--space-8), var(--safe-top));
+  padding-block-end: max(var(--space-6), var(--safe-bottom));
+  padding-inline-start: max(var(--space-6), var(--safe-inline-start));
+  padding-inline-end: max(var(--space-6), var(--safe-inline-end));
+  background:
+    radial-gradient(circle at 50% 42%, rgba(226, 189, 107, 0.14) 0%, rgba(17, 19, 24, 0.9) 46%, var(--color-bg-deep) 80%),
+    var(--color-bg-deep);
+  cursor: pointer;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+.splash--leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash__spacer {
+  flex: 1 1 0;
+}
+
+.splash__center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  text-align: center;
+  max-inline-size: 22rem;
+}
+
+.splash__emblem-wrap {
+  position: relative;
+  inline-size: 7.5rem;
+  block-size: 7.5rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-xl);
+  background: radial-gradient(circle, rgba(226, 189, 107, 0.16) 0%, transparent 72%);
+  overflow: hidden;
+}
+
+.splash__emblem {
+  inline-size: 6rem;
+  block-size: 6rem;
+  filter: drop-shadow(0 6px 20px rgba(226, 189, 107, 0.35));
+}
+
+.splash__shimmer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .splash__emblem {
+    animation: emblem-float 2.6s var(--ease-standard) infinite alternate;
+  }
+
+  .splash__shimmer {
+    opacity: 1;
+    background: linear-gradient(
+      110deg,
+      transparent 28%,
+      rgba(255, 240, 196, 0.28) 50%,
+      transparent 72%
+    );
+    transform: translateX(-140%);
+    animation: shimmer-sweep 2.1s var(--ease-standard) infinite;
+  }
+}
+
+.splash__title {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-gold-300);
+  letter-spacing: 0.01em;
+}
+
+.splash__subtitle {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.splash__progress-wrap {
+  inline-size: min(14rem, 72vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
+}
+
+.splash__progress-track {
+  inline-size: 100%;
+  block-size: 4px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.splash__progress-bar {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--color-gold-600), var(--color-gold-300), var(--color-gold-500));
+  transform-origin: inline-start center;
+  transform: scaleX(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .splash__progress-bar {
+    animation: splash-progress var(--duration-splash) var(--ease-standard) forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash__progress-bar {
+    transform: scaleX(1);
+  }
+}
+
+.splash__skip-hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.splash__footer {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-block-start: var(--space-4);
+}
+
+@keyframes emblem-float {
+  from {
+    transform: translateY(0) scale(1);
+  }
+  to {
+    transform: translateY(-4px) scale(1.03);
+  }
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-140%);
+  }
+  70%,
+  100% {
+    transform: translateX(140%);
+  }
+}
+
+@keyframes splash-progress {
+  from {
+    transform: scaleX(0.06);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ============================================================
+   Top App Bar (Menu & Sub-screens)
+   ============================================================ */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-block-size: var(--header-block-size);
+  flex-wrap: wrap;
+}
+
+.topbar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.topbar__title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-primary);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  text-align: start;
+}
+
+/* ============================================================
+   Main Menu Screen
+   ============================================================ */
+.menu__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-4) var(--space-5);
+  text-align: center;
+}
+
+.menu__emblem {
+  inline-size: 3.75rem;
+  block-size: 3.75rem;
+  filter: drop-shadow(0 4px 16px rgba(226, 189, 107, 0.28));
+}
+
+.menu__title {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-gold-300);
+}
+
+.menu__tagline {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
+}
+
+/* Reserved container for Step 2 "Resume game" button */
+.menu__resume-slot:empty {
+  display: none;
+}
+
+.menu__footer {
+  margin-block-start: auto;
+  padding-block-start: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.menu__version {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+/* Short portrait adjustments (e.g. 360x640) */
+@media (max-block-size: 42rem) and (orientation: portrait) {
+  .menu__hero {
+    padding-block: var(--space-2) var(--space-3);
+  }
+
+  .menu__emblem {
+    inline-size: 3.25rem;
+    block-size: 3.25rem;
+  }
+
+  .menu__actions {
+    gap: var(--space-2);
+  }
+
+  .menu-card {
+    min-block-size: 3.5rem;
+    padding-block: var(--space-2);
+  }
+
+  .menu__footer {
+    padding-block-start: var(--space-4);
+  }
+}
+
+/* Landscape compact adjustments */
+@media (orientation: landscape) and (max-block-size: 32rem) {
+  .splash__emblem-wrap {
+    inline-size: 5rem;
+    block-size: 5rem;
+  }
+
+  .splash__emblem {
+    inline-size: 4.25rem;
+    block-size: 4.25rem;
+  }
+
+  .splash__center {
+    gap: var(--space-3);
+  }
+
+  .menu__hero {
+    flex-direction: row;
+    justify-content: center;
+    padding-block: var(--space-2) var(--space-3);
+    text-align: start;
+  }
+
+  .menu__hero-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .menu__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .menu__resume-slot {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ============================================================
+   Placeholder Screens (Game & Learn) & About Screen
+   ============================================================ */
+.placeholder {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-4);
+  padding-block: var(--space-6);
+}
+
+.placeholder__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.placeholder__icon {
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-gold-soft);
+  color: var(--color-gold-300);
+}
+
+.placeholder__icon svg {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.placeholder__meta {
+  inline-size: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.about__sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-block-start: var(--space-3);
+}
+
+.about__section-title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-gold-300);
+  margin-block-end: var(--space-2);
+}
+
+.about__note {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-normal);
+}
+
+.about__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.about__footer {
+  margin-block-start: auto;
+  padding-block-start: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}

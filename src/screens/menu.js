@@ -1,0 +1,289 @@
+import { t, toggleLanguage } from '../i18n/translations.js';
+import { isSoundEnabled, toggleSound, playSfx, unlockAudio } from '../audio/sfx.js';
+import { navigate } from '../router.js';
+import { CHESS_EMBLEM_SVG } from './splash.js';
+
+const AI_LEVELS = [
+  { id: 'beginner', labelKey: 'level.beginner', subKey: 'level.beginnerSub' },
+  { id: 'casual', labelKey: 'level.casual', subKey: 'level.casualSub' },
+  { id: 'intermediate', labelKey: 'level.intermediate', subKey: 'level.intermediateSub' },
+  { id: 'advanced', labelKey: 'level.advanced', subKey: 'level.advancedSub' },
+  { id: 'master', labelKey: 'level.master', subKey: 'level.masterSub' },
+];
+
+const SIDES = [
+  { id: 'white', labelKey: 'side.white' },
+  { id: 'black', labelKey: 'side.black' },
+  { id: 'random', labelKey: 'side.random' },
+];
+
+const ICONS = {
+  soundOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  soundOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+  gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1z"/></svg>`,
+  ai: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M12 2v4"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/><path d="M9 15.5h6"/></svg>`,
+  learn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6s3-2 10-2 10 2 10 2v12s-3-2-10-2-10 2-10 2V6z"/><path d="M12 4v12"/></svg>`,
+  globe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>`,
+  wifi: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>`,
+  chevron: `<svg class="menu-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+};
+
+/**
+ * Enable backdrop click light-dismiss for browsers lacking `closedby="any"`.
+ * @param {HTMLDialogElement} dialog
+ */
+export function attachDialogLightDismissFallback(dialog) {
+  if ('closedBy' in HTMLDialogElement.prototype) return;
+  dialog.addEventListener('click', (event) => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    const isInside =
+      rect.top <= event.clientY &&
+      event.clientY <= rect.top + rect.height &&
+      rect.left <= event.clientX &&
+      event.clientX <= rect.left + rect.width;
+    if (!isInside) {
+      dialog.close();
+    }
+  });
+}
+
+/**
+ * Render the Main Menu screen into `container`.
+ * @param {HTMLElement} container
+ */
+export function renderMenu(container) {
+  const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
+  const soundOn = isSoundEnabled();
+  let selectedLevel = 'casual';
+  let selectedSide = 'white';
+
+  const screen = document.createElement('section');
+  screen.className = 'screen screen--entering';
+  screen.setAttribute('aria-label', t('nav.menu'));
+
+  screen.innerHTML = `
+    <div class="screen__inner">
+      <header class="topbar">
+        <div class="topbar__group">
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="toggle-lang"
+            aria-label="${t('action.langSwitchAria')}"
+          >
+            ${t('action.langSwitch')}
+          </button>
+        </div>
+        <div class="topbar__group">
+          <button
+            type="button"
+            class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
+            data-action="toggle-sound"
+            data-no-click-sfx="true"
+            aria-pressed="${soundOn}"
+            aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
+          >
+            ${soundOn ? ICONS.soundOn : ICONS.soundOff}
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="open-about"
+            aria-label="${t('action.settingsAria')}"
+          >
+            ${ICONS.gear}
+          </button>
+        </div>
+      </header>
+
+      <div class="menu__hero">
+        <div class="menu__emblem">${CHESS_EMBLEM_SVG}</div>
+        <div class="menu__hero-text">
+          <h1 class="menu__title">${t('app.title')}</h1>
+          <p class="menu__tagline">${t('app.subtitle')}</p>
+        </div>
+      </div>
+
+      <nav class="menu__actions" aria-label="${t('nav.menu')}">
+        <!-- Reserved extension point for Step 2 "Resume game" button -->
+        <div id="menu-resume-slot" class="menu__resume-slot" data-slot="resume-game"></div>
+
+        <button type="button" class="menu-card menu-card--primary" data-action="open-ai-setup">
+          <span class="menu-card__icon">${ICONS.ai}</span>
+          <span class="menu-card__body">
+            <span class="menu-card__title">${t('menu.playAi')}</span>
+            <span class="menu-card__desc">${t('menu.playAiDesc')}</span>
+          </span>
+          ${ICONS.chevron}
+        </button>
+
+        <button type="button" class="menu-card" data-action="open-learn">
+          <span class="menu-card__icon">${ICONS.learn}</span>
+          <span class="menu-card__body">
+            <span class="menu-card__title">${t('menu.learn')}</span>
+            <span class="menu-card__desc">${t('menu.learnDesc')}</span>
+          </span>
+          ${ICONS.chevron}
+        </button>
+
+        <button type="button" class="menu-card" disabled aria-disabled="true">
+          <span class="menu-card__icon">${ICONS.globe}</span>
+          <span class="menu-card__body">
+            <span class="menu-card__title-row">
+              <span class="menu-card__title">${t('menu.online')}</span>
+              <span class="badge">${t('menu.comingSoon')}</span>
+            </span>
+            <span class="menu-card__desc">${t('menu.onlineDesc')}</span>
+          </span>
+        </button>
+
+        <button type="button" class="menu-card" disabled aria-disabled="true">
+          <span class="menu-card__icon">${ICONS.wifi}</span>
+          <span class="menu-card__body">
+            <span class="menu-card__title-row">
+              <span class="menu-card__title">${t('menu.local')}</span>
+              <span class="badge">${t('menu.comingSoon')}</span>
+            </span>
+            <span class="menu-card__desc">${t('menu.localDesc')}</span>
+          </span>
+        </button>
+      </nav>
+
+      <footer class="menu__footer">
+        <p class="credit-line">${t('app.credit')}</p>
+        <p class="menu__version ltr">${t('app.version', { version })}</p>
+      </footer>
+    </div>
+
+    <dialog class="sheet" closedby="any" aria-labelledby="ai-setup-title">
+      <div class="sheet__content">
+        <div class="sheet__handle" aria-hidden="true"></div>
+        <div class="sheet__header">
+          <h2 id="ai-setup-title" class="sheet__title">${t('setup.title')}</h2>
+          <button
+            type="button"
+            class="icon-btn"
+            data-action="close-sheet"
+            aria-label="${t('nav.close')}"
+          >
+            ${ICONS.close}
+          </button>
+        </div>
+
+        <div class="sheet__group">
+          <span class="sheet__label">${t('setup.levelLabel')}</span>
+          <div class="option-grid" role="group" aria-label="${t('setup.levelLabel')}">
+            ${AI_LEVELS.map(
+              (lvl) => `
+                <button
+                  type="button"
+                  class="option-pill"
+                  data-level="${lvl.id}"
+                  aria-pressed="${lvl.id === selectedLevel}"
+                >
+                  <span>${t(lvl.labelKey)}</span>
+                  <span class="option-pill__sub ltr">${t(lvl.subKey)}</span>
+                </button>
+              `
+            ).join('')}
+          </div>
+        </div>
+
+        <div class="sheet__group">
+          <span class="sheet__label">${t('setup.sideLabel')}</span>
+          <div class="option-grid option-grid--3" role="group" aria-label="${t('setup.sideLabel')}">
+            ${SIDES.map(
+              (side) => `
+                <button
+                  type="button"
+                  class="option-pill"
+                  data-side="${side.id}"
+                  aria-pressed="${side.id === selectedSide}"
+                >
+                  <span>${t(side.labelKey)}</span>
+                </button>
+              `
+            ).join('')}
+          </div>
+        </div>
+
+        <div class="sheet__actions">
+          <button type="button" class="btn btn--secondary" data-action="close-sheet">
+            ${t('nav.cancel')}
+          </button>
+          <button type="button" class="btn btn--primary" data-action="start-ai-game">
+            ${t('setup.start')}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  `;
+
+  container.replaceChildren(screen);
+
+  const dialog = screen.querySelector('dialog.sheet');
+  attachDialogLightDismissFallback(dialog);
+
+  const updateSoundButton = (btn) => {
+    const active = isSoundEnabled();
+    btn.classList.toggle('icon-btn--active', active);
+    btn.classList.toggle('icon-btn--muted', !active);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.setAttribute('aria-label', active ? t('action.soundOnAria') : t('action.soundOffAria'));
+    btn.innerHTML = active ? ICONS.soundOn : ICONS.soundOff;
+  };
+
+  screen.addEventListener('click', (event) => {
+    const levelBtn = event.target.closest('[data-level]');
+    if (levelBtn) {
+      selectedLevel = levelBtn.dataset.level;
+      screen.querySelectorAll('[data-level]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.level === selectedLevel));
+      });
+      return;
+    }
+
+    const sideBtn = event.target.closest('[data-side]');
+    if (sideBtn) {
+      selectedSide = sideBtn.dataset.side;
+      screen.querySelectorAll('[data-side]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.side === selectedSide));
+      });
+      return;
+    }
+
+    const actionBtn = event.target.closest('[data-action]');
+    if (!actionBtn) return;
+
+    const action = actionBtn.dataset.action;
+    if (action === 'toggle-lang') {
+      toggleLanguage();
+    } else if (action === 'toggle-sound') {
+      unlockAudio();
+      const next = toggleSound();
+      updateSoundButton(actionBtn);
+      if (next) playSfx('click');
+    } else if (action === 'open-about') {
+      void navigate('about');
+    } else if (action === 'open-learn') {
+      void navigate('learn');
+    } else if (action === 'open-ai-setup') {
+      dialog.showModal();
+    } else if (action === 'close-sheet') {
+      dialog.close();
+    } else if (action === 'start-ai-game') {
+      dialog.close();
+      void navigate('game', {
+        mode: 'ai',
+        level: selectedLevel,
+        side: selectedSide,
+      });
+    }
+  });
+
+  return () => {
+    if (dialog.open) dialog.close();
+  };
+}

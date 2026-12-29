@@ -1,0 +1,116 @@
+:root {
+  /* Palette: Obsidian & Charcoal surfaces */
+  --color-bg-deep: #0b0c0f;
+  --color-bg-base: #111318;
+  --color-bg-elevated: #171a21;
+  --color-surface: #1d212b;
+  --color-surface-hover: #252a37;
+  --color-surface-active: #2c3342;
+  --color-surface-disabled: #161920;
+
+  /* Borders */
+  --color-border-subtle: rgba(212, 175, 95, 0.14);
+  --color-border-default: rgba(212, 175, 95, 0.24);
+  --color-border-strong: rgba(226, 189, 107, 0.48);
+  --color-border-muted: rgba(255, 255, 255, 0.08);
+
+  /* Gold / Amber accents */
+  --color-gold-300: #f2d48b;
+  --color-gold-400: #e2bd6b;
+  --color-gold-500: #c99e46;
+  --color-gold-600: #a57f30;
+  --color-gold-soft: rgba(226, 189, 107, 0.14);
+  --color-gold-glow: rgba(226, 189, 107, 0.28);
+  --color-credit: rgba(226, 189, 107, 0.54);
+
+  /* Text levels */
+  --color-text-primary: #f5f2ea;
+  --color-text-secondary: #b9b5aa;
+  --color-text-muted: #7f7c73;
+  --color-text-on-gold: #14120c;
+
+  /* Semantic states */
+  --color-success: #5bc28c;
+  --color-success-soft: rgba(91, 194, 140, 0.15);
+  --color-warning: #e5a646;
+  --color-warning-soft: rgba(229, 166, 70, 0.15);
+  --color-danger: #e26464;
+  --color-danger-soft: rgba(226, 100, 100, 0.16);
+  --color-danger-hover: #ec7878;
+
+  /* Overlay */
+  --color-backdrop: rgba(6, 7, 10, 0.72);
+  --color-focus-ring: #f2d48b;
+
+  /* Typography */
+  --font-sans: "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.375rem;
+  --font-size-2xl: 1.75rem;
+  --font-size-3xl: 2.125rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --line-height-tight: 1.2;
+  --line-height-normal: 1.5;
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Touch & layout metrics */
+  --touch-min: 48px;
+  --content-max-inline: 28rem;
+  --header-block-size: 3.75rem;
+
+  /* Radii */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.375rem;
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.44);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.58);
+  --shadow-gold: 0 0 28px rgba(226, 189, 107, 0.22), 0 6px 20px rgba(0, 0, 0, 0.45);
+  --shadow-button-primary: 0 6px 20px rgba(201, 158, 70, 0.28), inset 0 1px 0 rgba(255, 245, 214, 0.4);
+
+  /* Motion */
+  --duration-fast: 140ms;
+  --duration-normal: 240ms;
+  --duration-slow: 420ms;
+  --duration-splash: 2200ms;
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Z-index layers */
+  --z-base: 0;
+  --z-screen: 10;
+  --z-header: 20;
+  --z-splash: 50;
+  --z-dialog: 100;
+
+  /* Safe-area helpers */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-inline-start: env(safe-area-inset-left, 0px);
+  --safe-inline-end: env(safe-area-inset-right, 0px);
+}
+
+:root[dir="rtl"] {
+  --safe-inline-start: env(safe-area-inset-right, 0px);
+  --safe-inline-end: env(safe-area-inset-left, 0px);
+}

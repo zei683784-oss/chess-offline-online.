@@ -1,0 +1,25 @@
+{
+  "name": "royal-chess-offline-online",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first bilingual (Arabic RTL / English LTR) offline-capable Chess web app. Developed by Zein Ali (زين علي).",
+  "author": "Zein Ali (زين علي)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "test:crypto": "node scripts/test-crypto.mjs",
+    "make:icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "chess.js": "^1.0.0"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5",
+    "terser": "^5.36.0",
+    "vite": "^6.0.0",
+    "vite-plugin-pwa": "^0.21.1"
+  }
+}
