@@ -16,7 +16,6 @@ let splashCompleted = false;
 let beforeLeaveHook = null;
 let routeHandler = null;
 let initialized = false;
-let isInternalReverting = false;
 
 function parseHash(hashStr = globalThis.location.hash) {
   const cleaned = String(hashStr || '').replace(/^#\/?/, '').split('?')[0].trim().toLowerCase();
@@ -146,11 +145,6 @@ export function goBack() {
 }
 
 async function handlePopState(event) {
-  if (isInternalReverting) {
-    isInternalReverting = false;
-    return;
-  }
-
   const state = event.state;
   const rawRoute = parseHash();
   let nextRoute = state?.route && VALID_ROUTES.has(state.route) ? state.route : rawRoute || 'menu';
@@ -174,7 +168,6 @@ async function handlePopState(event) {
   if (beforeLeaveHook && currentRoute && currentRoute !== nextRoute) {
     const allowed = await beforeLeaveHook({ from: currentRoute, to: nextRoute });
     if (!allowed) {
-      isInternalReverting = true;
       globalThis.history.pushState(buildState(currentRoute, currentParams), '', hashFor(currentRoute));
       return;
     }

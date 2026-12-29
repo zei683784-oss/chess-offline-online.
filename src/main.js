@@ -3,6 +3,7 @@ import './styles/base.css';
 import './styles/components.css';
 import './styles/screens.css';
 import './styles/game.css';
+import './styles/learn.css';
 
 import { secureStorage } from './security/crypto.js';
 import { initLanguage, onLanguageChange } from './i18n/translations.js';

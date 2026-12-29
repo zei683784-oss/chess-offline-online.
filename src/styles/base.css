@@ -65,6 +65,17 @@ svg {
   display: block;
 }
 
+/* Guarantee hidden attribute beats author display rules (flex/grid) */
+[hidden] {
+  display: none !important;
+}
+
+.btn svg {
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+  flex-shrink: 0;
+}
+
 .app-root {
   min-block-size: 100dvh;
   display: flex;

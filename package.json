@@ -12,6 +12,7 @@
     "check:i18n": "node scripts/check-i18n.mjs",
     "test:crypto": "node scripts/test-crypto.mjs",
     "test:ai": "node scripts/test-ai.mjs",
+    "validate:puzzles": "node scripts/validate-puzzles.mjs",
     "make:icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
