@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+
 /**
  * Hash-based screen router using history.pushState / popstate.
  *
@@ -179,12 +182,55 @@ async function handlePopState(event) {
   notify();
 }
 
+let nativeBackBound = false;
+
+function bindNativeBackButton() {
+  if (nativeBackBound || !Capacitor.isNativePlatform()) return;
+  nativeBackBound = true;
+
+  CapApp.addListener('backButton', async ({ canGoBack }) => {
+    // Let open modal dialogs close first on Back if possible
+    const openDialog = globalThis.document?.querySelector('dialog[open]');
+    if (openDialog) {
+      openDialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      if (openDialog.open) openDialog.close();
+      return;
+    }
+
+    // Intercept Back on active screens (e.g., active Game confirm or Learn lesson -> Learn home)
+    if (beforeLeaveHook && currentRoute) {
+      const allowed = await beforeLeaveHook({ from: currentRoute, to: 'menu' });
+      if (!allowed) return;
+      beforeLeaveHook = null;
+      applyRoute('menu', null, { replace: true });
+      return;
+    }
+
+    if (currentRoute === 'menu' || currentRoute === 'splash') {
+      await CapApp.minimizeApp();
+      return;
+    }
+
+    if (currentRoute === 'game') {
+      applyRoute('menu', null, { replace: true });
+      return;
+    }
+
+    if (canGoBack) {
+      globalThis.history.back();
+    } else {
+      applyRoute('menu', null, { replace: true });
+    }
+  });
+}
+
 /**
  * Initialize router on startup and render the initial screen.
  */
 export function initRouter() {
   if (!initialized) {
     globalThis.addEventListener('popstate', handlePopState);
+    bindNativeBackButton();
     initialized = true;
   }
 

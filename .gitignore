@@ -20,4 +20,12 @@ Thumbs.db
 .idea/
 *.local
 
+# Android build outputs & local SDK files (keep android/ project tracked)
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/**/*.apk
+android/**/*.aab
+
 # Note: NEVER ignore package-lock.json (required for npm ci in CI/CD)
