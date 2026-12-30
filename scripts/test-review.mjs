@@ -15,6 +15,8 @@ import {
 } from '../src/engine/review.js';
 import { lookupBook } from '../src/engine/openingBook.js';
 import { createWorkerHandler } from '../src/engine/worker.js';
+import { BADGE_META } from '../src/ui/classBadges.js';
+import { buildReviewCacheKey, REVIEW_CACHE_VERSION } from '../src/data/recentGames.js';
 
 function sanListToUci(initialFen, sanMoves) {
   const chess = initialFen ? new Chess(initialFen) : new Chess();
@@ -69,6 +71,44 @@ const SAMPLE_40_SAN = [
 async function runTests() {
   console.log('Running Post-Game Review tests...\n');
 
+  // -1. Dependency safety: verify every chess.js internal used by src/engine/review.js
+  {
+    const probe = new Chess();
+    const requiredProps = [
+      ['_board', 'object'],
+      ['_turn', 'string'],
+      ['_hash', 'bigint'],
+      ['_moves', 'function'],
+      ['_makeMove', 'function'],
+      ['_undoMove', 'function'],
+    ];
+    for (const [name, expectedType] of requiredProps) {
+      assert.equal(
+        typeof probe[name],
+        expectedType,
+        `chess.js internal "${name}" is missing or changed type (expected ${expectedType}, got ${typeof probe[name]}). Review engine (src/engine/review.js) depends on this internal API.`
+      );
+    }
+    assert.ok(
+      Array.isArray(probe._board) && probe._board.length === 128,
+      'chess.js internal "_board" must be a 128-slot 0x88 array for review.js.'
+    );
+    const startHash = probe._hash;
+    const moves = probe._moves({ legal: true });
+    assert.ok(Array.isArray(moves) && moves.length === 20, 'chess.js internal "_moves({ legal: true })" must return 20 starting moves.');
+    const m0 = moves[0];
+    assert.equal(typeof m0.from, 'number', 'chess.js internal move.from must be a 0x88 numeric square.');
+    assert.equal(typeof m0.to, 'number', 'chess.js internal move.to must be a 0x88 numeric square.');
+    assert.equal(typeof m0.piece, 'string', 'chess.js internal move.piece must be a string.');
+    probe._makeMove(m0);
+    assert.notEqual(probe._hash, startHash, 'chess.js internal "_hash" must change after _makeMove().');
+    assert.equal(probe._turn, 'b', 'chess.js internal "_turn" must toggle to "b" after White moves.');
+    probe._undoMove();
+    assert.equal(probe._hash, startHash, 'chess.js internal "_hash" must restore after _undoMove().');
+    assert.equal(probe._turn, 'w', 'chess.js internal "_turn" must restore to "w" after _undoMove().');
+    console.log('✓ chess.js internal API contract verified (_board, _turn, _hash, _moves, _makeMove, _undoMove)');
+  }
+
   // 0. Metadata & cache key
   assert.equal(REVIEW_VERSION, 2);
   assert.equal(CLASS_KEYS.length, 10);
@@ -80,7 +120,13 @@ async function runTests() {
   assert.equal(reviewCacheKey('g1', 'quick'), `review:v${REVIEW_VERSION}:quick:g1`);
   assert.equal(reviewCacheKey('g1', 'deep'), `review:v${REVIEW_VERSION}:deep:g1`);
   assert.notEqual(reviewCacheKey('g1', 'quick'), reviewCacheKey('g1', 'deep'));
-  console.log('✓ Metadata, CLASS_META, and reviewCacheKey');
+  assert.equal(REVIEW_CACHE_VERSION, REVIEW_VERSION, 'recentGames REVIEW_CACHE_VERSION must match review.js REVIEW_VERSION');
+  assert.equal(buildReviewCacheKey('g1', 'quick'), reviewCacheKey('g1', 'quick'));
+  assert.equal(buildReviewCacheKey('g1', 'deep'), reviewCacheKey('g1', 'deep'));
+  for (const key of CLASS_KEYS) {
+    assert.deepEqual(BADGE_META[key], CLASS_META[key], `BADGE_META["${key}"] must match CLASS_META["${key}"]`);
+  }
+  console.log('✓ Metadata, CLASS_META, BADGE_META parity, and reviewCacheKey');
 
   // 1. Math bounds: winPct & accuracyFromLoss
   for (const cp of [-100000, -10000, -1000, -300, 0, 300, 1000, 10000, 100000, -Infinity, Infinity]) {

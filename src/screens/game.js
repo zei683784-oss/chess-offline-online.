@@ -8,6 +8,7 @@ import { createBoard, getPieceSvg } from '../ui/board.js';
 import { createHistoryPanel } from '../ui/history.js';
 import { showConfirmDialog, showPromotionDialog, showGameOverDialog } from '../ui/modal.js';
 import { resolveLevelConfig, pickRandomLegalMove } from '../engine/ai.js';
+import { recordFinishedGame, extractMovesUci } from '../data/recentGames.js';
 
 export const SAVED_GAME_KEY = 'savedGame';
 const LAST_LEVEL_KEY = 'lastLevel';
@@ -440,11 +441,31 @@ export function renderGame(container, params) {
     haptic('light');
   }
 
-  function openGameOverModal(info) {
-    session.gameOverInfo = info;
+  function ensureAiGameRecorded(outcome, reasonCode) {
+    if (session.recordedGameId) return session.recordedGameId;
+    const movesUci = extractMovesUci(session.chess);
+    const rec = recordFinishedGame({
+      mode: 'ai',
+      level: levelConfig.id,
+      playerSide: session.playerSide,
+      result: outcome,
+      resultReason: reasonCode || 'other',
+      movesUci,
+    });
+    session.recordedGameId = rec.id;
+    return rec.id;
+  }
+
+  function openGameOverModal(info, reasonCode) {
+    const gameId = ensureAiGameRecorded(info.outcome, reasonCode || info.reasonCode || 'other');
+    session.gameOverInfo = { ...info, reasonCode: reasonCode || info.reasonCode || 'other' };
     closeGameOver?.();
     closeGameOver = showGameOverDialog({
       ...info,
+      onReview: () => {
+        activeSession = null;
+        void navigate('review', { id: gameId }, { replace: true, skipGuard: true });
+      },
       onRematch: () => startFreshMatch(),
       onMenu: () => {
         activeSession = null;
@@ -462,7 +483,9 @@ export function renderGame(container, params) {
     clearSavedGame();
 
     let info;
+    let reasonCode = 'draw';
     if (chess.isCheckmate()) {
+      reasonCode = 'checkmate';
       const loser = chess.turn();
       const winner = loser === 'w' ? 'b' : 'w';
       const playerWon = winner === session.playerSide;
@@ -474,9 +497,17 @@ export function renderGame(container, params) {
       };
     } else {
       let reason = t('game.stalemate');
-      if (chess.isInsufficientMaterial()) reason = t('game.insufficient');
-      else if (chess.isThreefoldRepetition()) reason = t('game.threefold');
-      else if (chess.isDraw()) reason = t('game.fiftyMove');
+      reasonCode = 'stalemate';
+      if (chess.isInsufficientMaterial()) {
+        reason = t('game.insufficient');
+        reasonCode = 'insufficient';
+      } else if (chess.isThreefoldRepetition()) {
+        reason = t('game.threefold');
+        reasonCode = 'threefold';
+      } else if (chess.isDraw()) {
+        reason = t('game.fiftyMove');
+        reasonCode = 'fiftyMove';
+      }
       info = {
         headline: t('game.draw'),
         reason,
@@ -486,7 +517,7 @@ export function renderGame(container, params) {
     }
 
     updateStatusAndControls();
-    openGameOverModal(info);
+    openGameOverModal(info, reasonCode);
     return true;
   }
 
@@ -739,12 +770,15 @@ export function renderGame(container, params) {
         clearSavedGame();
         playSfx('gameOver');
         updateStatusAndControls();
-        openGameOverModal({
-          headline: t('game.youLose'),
-          reason: t('game.resigned'),
-          subtext: session.playerSide === 'w' ? t('game.blackWon') : t('game.whiteWon'),
-          outcome: 'loss',
-        });
+        openGameOverModal(
+          {
+            headline: t('game.youLose'),
+            reason: t('game.resigned'),
+            subtext: session.playerSide === 'w' ? t('game.blackWon') : t('game.whiteWon'),
+            outcome: 'loss',
+          },
+          'resign'
+        );
       }
     }
   });
@@ -1003,11 +1037,39 @@ function renderLanGame(container, params) {
     void navigate('menu', null, { replace: true, skipGuard: true });
   }
 
-  function openLanGameOver(info) {
-    lanSession._uiGameOverInfo = info;
+  async function leaveToReview(gameId) {
+    if (leavingConfirmed) return;
+    leavingConfirmed = true;
+    closeGameOver?.();
+    await lanSession.sendLeave();
+    lanSession.destroy();
+    await transport.stopAll();
+    void navigate('review', { id: gameId }, { replace: true, skipGuard: true });
+  }
+
+  function ensureLanGameRecorded(outcome, reasonCode) {
+    if (lanSession._recordedGameId) return lanSession._recordedGameId;
+    const rec = recordFinishedGame({
+      mode: 'lan',
+      level: null,
+      playerSide: localSide,
+      result: outcome,
+      resultReason: reasonCode || 'other',
+      movesUci: extractMovesUci(lanSession.chess),
+    });
+    lanSession._recordedGameId = rec.id;
+    return rec.id;
+  }
+
+  function openLanGameOver(info, reasonCode) {
+    const gameId = ensureLanGameRecorded(info.outcome, reasonCode || info.reasonCode || 'other');
+    lanSession._uiGameOverInfo = { ...info, reasonCode: reasonCode || info.reasonCode || 'other' };
     closeGameOver?.();
     closeGameOver = showGameOverDialog({
       ...info,
+      onReview: () => {
+        void leaveToReview(gameId);
+      },
       onRematch: () => {
         rematchWaiting = true;
         updateUi();
@@ -1025,7 +1087,9 @@ function renderLanGame(container, params) {
     lanSession.gameOver = true;
 
     let info;
+    let reasonCode = 'draw';
     if (chess.isCheckmate()) {
+      reasonCode = 'checkmate';
       const winner = chess.turn() === 'w' ? 'b' : 'w';
       const won = winner === localSide;
       info = {
@@ -1036,9 +1100,17 @@ function renderLanGame(container, params) {
       };
     } else {
       let reason = t('game.stalemate');
-      if (chess.isInsufficientMaterial()) reason = t('game.insufficient');
-      else if (chess.isThreefoldRepetition()) reason = t('game.threefold');
-      else if (chess.isDraw()) reason = t('game.fiftyMove');
+      reasonCode = 'stalemate';
+      if (chess.isInsufficientMaterial()) {
+        reason = t('game.insufficient');
+        reasonCode = 'insufficient';
+      } else if (chess.isThreefoldRepetition()) {
+        reason = t('game.threefold');
+        reasonCode = 'threefold';
+      } else if (chess.isDraw()) {
+        reason = t('game.fiftyMove');
+        reasonCode = 'fiftyMove';
+      }
       info = {
         headline: t('game.draw'),
         reason,
@@ -1047,7 +1119,7 @@ function renderLanGame(container, params) {
       };
     }
     updateUi();
-    openLanGameOver(info);
+    openLanGameOver(info, reasonCode);
     return true;
   }
 
@@ -1102,7 +1174,7 @@ function renderLanGame(container, params) {
         outcome: 'win',
       };
       updateUi();
-      openLanGameOver(info);
+      openLanGameOver(info, 'resign');
     } else if (evt.type === 'drawOffer') {
       const choice = await showConfirmDialog({
         title: t('lan.drawIncomingTitle'),
@@ -1113,22 +1185,28 @@ function renderLanGame(container, params) {
       await lanSession.respondDraw(choice === 'confirm');
       if (choice === 'confirm') {
         playSfx('gameOver');
-        openLanGameOver({
-          headline: t('game.draw'),
-          reason: t('lan.drawAgreed'),
-          subtext: t('game.overTitle'),
-          outcome: 'draw',
-        });
+        openLanGameOver(
+          {
+            headline: t('game.draw'),
+            reason: t('lan.drawAgreed'),
+            subtext: t('game.overTitle'),
+            outcome: 'draw',
+          },
+          'drawAgreed'
+        );
       }
     } else if (evt.type === 'drawResponse') {
       if (evt.accepted) {
         playSfx('gameOver');
-        openLanGameOver({
-          headline: t('game.draw'),
-          reason: t('lan.drawAgreed'),
-          subtext: t('game.overTitle'),
-          outcome: 'draw',
-        });
+        openLanGameOver(
+          {
+            headline: t('game.draw'),
+            reason: t('lan.drawAgreed'),
+            subtext: t('game.overTitle'),
+            outcome: 'draw',
+          },
+          'drawAgreed'
+        );
       } else {
         drawDeclinedBanner = true;
         updateUi();
@@ -1146,6 +1224,7 @@ function renderLanGame(container, params) {
       rematchWaiting = false;
       drawDeclinedBanner = false;
       lanSession._uiGameOverInfo = null;
+      lanSession._recordedGameId = null;
       closeGameOver?.();
       board.setPosition(lanSession.chess.fen(), { highlights: {} });
       updateUi();
@@ -1240,12 +1319,15 @@ function renderLanGame(container, params) {
       if (res === 'confirm') {
         await lanSession.sendResign();
         playSfx('gameOver');
-        openLanGameOver({
-          headline: t('game.youLose'),
-          reason: t('game.resigned'),
-          subtext: localSide === 'w' ? t('game.blackWon') : t('game.whiteWon'),
-          outcome: 'loss',
-        });
+        openLanGameOver(
+          {
+            headline: t('game.youLose'),
+            reason: t('game.resigned'),
+            subtext: localSide === 'w' ? t('game.blackWon') : t('game.whiteWon'),
+            outcome: 'loss',
+          },
+          'resign'
+        );
       }
     }
   });

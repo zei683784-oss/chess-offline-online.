@@ -6,6 +6,8 @@ import { CHESS_EMBLEM_SVG } from './splash.js';
 import { SAVED_GAME_KEY } from './game.js';
 import { LEARN_LESSONS } from '../data/learnLessons.js';
 import { TACTICS_PUZZLES } from '../data/tacticsPuzzles.js';
+import { showRecentGamesDialog } from '../ui/recentGamesSheet.js';
+import { getRecentGames } from '../data/recentGames.js';
 
 const AI_LEVELS = [
   { id: 'beginner', labelKey: 'level.beginner', subKey: 'level.beginnerSub' },
@@ -29,6 +31,7 @@ const ICONS = {
   ai: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M12 2v4"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/><path d="M9 15.5h6"/></svg>`,
   learn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6s3-2 10-2 10 2 10 2v12s-3-2-10-2-10 2-10 2V6z"/><path d="M12 4v12"/></svg>`,
   tactics: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  history: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
   globe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>`,
   wifi: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>`,
   chevron: `<svg class="menu-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`,
@@ -62,6 +65,7 @@ export function attachDialogLightDismissFallback(dialog) {
 export function renderMenu(container) {
   const version = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
   const soundOn = isSoundEnabled();
+  const recentCount = getRecentGames().length;
   const savedGame = secureStorage.get(SAVED_GAME_KEY);
   const hasSavedGame = Boolean(
     savedGame &&
@@ -138,6 +142,12 @@ export function renderMenu(container) {
             <p class="menu__tagline">${t('app.subtitle')}</p>
           </div>
         </div>
+
+        <button type="button" class="menu-recent-btn" data-action="open-recent">
+          ${ICONS.history}
+          <span>${t('recent.title')}</span>
+          ${recentCount > 0 ? `<span class="badge badge--gold ltr">${recentCount}</span>` : ''}
+        </button>
 
         <footer class="menu__footer">
           <p class="credit-line">${t('app.credit')}</p>
@@ -274,6 +284,7 @@ export function renderMenu(container) {
 
   const dialog = screen.querySelector('dialog.sheet');
   attachDialogLightDismissFallback(dialog);
+  let closeRecentDialog = null;
 
   const updateSoundButton = (btn) => {
     const active = isSoundEnabled();
@@ -316,6 +327,9 @@ export function renderMenu(container) {
       if (next) playSfx('click');
     } else if (action === 'open-about') {
       void navigate('about');
+    } else if (action === 'open-recent') {
+      closeRecentDialog?.();
+      closeRecentDialog = showRecentGamesDialog();
     } else if (action === 'open-learn') {
       void navigate('learn');
     } else if (action === 'open-tactics') {
@@ -340,5 +354,6 @@ export function renderMenu(container) {
 
   return () => {
     if (dialog.open) dialog.close();
+    closeRecentDialog?.();
   };
 }

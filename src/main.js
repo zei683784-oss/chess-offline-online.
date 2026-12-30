@@ -31,12 +31,27 @@ const SCREENS = {
 };
 
 let activeCleanup = null;
+let mountSeq = 0;
 
 function mountScreen(appRoot, route, params) {
+  mountSeq += 1;
+  const seq = mountSeq;
   if (typeof activeCleanup === 'function') {
     activeCleanup();
     activeCleanup = null;
   }
+
+  if (route === 'review') {
+    void import('./screens/review.js').then(({ renderReview }) => {
+      if (seq !== mountSeq) return;
+      const cleanup = renderReview(appRoot, params);
+      if (typeof cleanup === 'function') {
+        activeCleanup = cleanup;
+      }
+    });
+    return;
+  }
+
   const render = SCREENS[route] || renderMenu;
   const cleanup = render(appRoot, params);
   if (typeof cleanup === 'function') {

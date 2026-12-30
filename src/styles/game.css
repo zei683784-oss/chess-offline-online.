@@ -414,6 +414,82 @@
   padding: 6%;
 }
 
+/* Review-only overlay layers (never mounted on live game, Learn, or Tactics) */
+.board-arrows {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+  z-index: 5;
+  direction: ltr;
+}
+
+.board-badge-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  direction: ltr;
+}
+
+.sq__badge {
+  position: absolute;
+  inline-size: 4.85%;
+  block-size: 4.85%;
+  min-inline-size: 16px;
+  min-block-size: 16px;
+  border-radius: 50%;
+  background-color: var(--badge-color, #96bc4b);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  pointer-events: none;
+}
+
+.sq__badge svg {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+
+.class-badge {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.35rem;
+  block-size: 1.35rem;
+  border-radius: 50%;
+  background-color: var(--badge-color, #96bc4b);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  padding: 2.5px;
+  flex-shrink: 0;
+}
+
+.class-badge svg {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+
+.class-badge--sm {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  padding: 1.5px;
+  border-width: 0;
+  box-shadow: none;
+}
+
+.class-badge--lg {
+  inline-size: 1.85rem;
+  block-size: 1.85rem;
+  padding: 3.5px;
+  border-width: 1.5px;
+  border-color: rgba(255, 255, 255, 0.8);
+}
+
 /* Crisp opposite-color Chess.com-style coordinates inside edge squares */
 .sq__coord {
   position: absolute;

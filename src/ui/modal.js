@@ -184,6 +184,7 @@ export function showPromotionDialog(color, choices = ['q', 'r', 'b', 'n']) {
  * @param {'win' | 'loss' | 'draw'} opts.outcome
  * @param {() => void} [opts.onRematch]
  * @param {() => void} [opts.onMenu]
+ * @param {() => void} [opts.onReview]
  */
 export function showGameOverDialog({
   headline,
@@ -192,6 +193,7 @@ export function showGameOverDialog({
   outcome = 'draw',
   onRematch,
   onMenu,
+  onReview,
 }) {
   const toneClass =
     outcome === 'win'
@@ -199,6 +201,14 @@ export function showGameOverDialog({
       : outcome === 'loss'
         ? 'gameover__badge--loss'
         : 'gameover__badge--draw';
+
+  const reviewBtnHtml =
+    typeof onReview === 'function'
+      ? `<button type="button" class="btn btn--review btn--full" data-action="review">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>${t('game.review')}</span>
+        </button>`
+      : '';
 
   const dialog = mountDialog({
     centered: true,
@@ -209,6 +219,7 @@ export function showGameOverDialog({
         <div class="gameover__badge ${toneClass}">${reason}</div>
         <h2 id="modal-gameover-title" class="gameover__title">${headline}</h2>
         <p class="about__note gameover__sub">${subtext}</p>
+        ${reviewBtnHtml}
         <div class="sheet__actions">
           <button type="button" class="btn btn--secondary" data-action="menu">
             ${t('game.mainMenu')}
@@ -237,6 +248,8 @@ export function showGameOverDialog({
       closeAnd(onRematch);
     } else if (btn.dataset.action === 'menu') {
       closeAnd(onMenu);
+    } else if (btn.dataset.action === 'review') {
+      closeAnd(onReview);
     }
   });
 

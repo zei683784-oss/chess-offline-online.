@@ -4,14 +4,15 @@ import { App as CapApp } from '@capacitor/app';
 /**
  * Hash-based screen router using history.pushState / popstate.
  *
- * Routes: #/splash, #/menu, #/game, #/learn, #/tactics, #/multiplayer, #/about
+ * Routes: #/splash, #/menu, #/game, #/review?id=<gameId>, #/learn, #/tactics, #/multiplayer, #/about
  * - Android hardware/gesture Back navigates to previous screen.
  * - Splash is never navigable-back-to (replaced in history when leaving).
  * - Deep-linking to #/game without options redirects to #/menu.
+ * - Deep-linking to #/review without id redirects to #/menu.
  * - Supports a before-leave interceptor hook (used later by the Game screen).
  */
 
-const VALID_ROUTES = new Set(['splash', 'menu', 'game', 'learn', 'tactics', 'multiplayer', 'about']);
+const VALID_ROUTES = new Set(['splash', 'menu', 'game', 'review', 'learn', 'tactics', 'multiplayer', 'about']);
 
 let currentRoute = null;
 let currentParams = null;
@@ -25,7 +26,22 @@ function parseHash(hashStr = globalThis.location.hash) {
   return VALID_ROUTES.has(cleaned) ? cleaned : '';
 }
 
-function hashFor(route) {
+function parseHashParams(hashStr = globalThis.location.hash) {
+  const raw = String(hashStr || '').replace(/^#\/?/, '');
+  const qIndex = raw.indexOf('?');
+  if (qIndex === -1) return null;
+  const search = new URLSearchParams(raw.slice(qIndex + 1));
+  const out = {};
+  for (const [k, v] of search.entries()) {
+    out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function hashFor(route, params) {
+  if (route === 'review' && params?.id) {
+    return `#/review?id=${encodeURIComponent(String(params.id))}`;
+  }
   return `#/${route}`;
 }
 
@@ -42,7 +58,7 @@ function notify() {
 function applyRoute(route, params, { replace = false } = {}) {
   currentRoute = route;
   currentParams = params ?? null;
-  const targetHash = hashFor(route);
+  const targetHash = hashFor(route, currentParams);
   const state = buildState(route, currentParams);
 
   if (replace) {
@@ -116,6 +132,12 @@ export async function navigate(route, params = null, options = {}) {
     return;
   }
 
+  // Navigating to review without id redirects to menu
+  if (target === 'review' && !params?.id) {
+    applyRoute('menu', null, { replace: true });
+    return;
+  }
+
   if (!skipGuard && beforeLeaveHook && currentRoute && currentRoute !== target) {
     const allowed = await beforeLeaveHook({ from: currentRoute, to: target });
     if (!allowed) return;
@@ -144,6 +166,10 @@ export function goBack() {
   if (currentRoute === 'menu' || currentRoute === 'splash') {
     return;
   }
+  if (currentRoute === 'review' && globalThis.history.length <= 1) {
+    void navigate('menu', null, { replace: true });
+    return;
+  }
   globalThis.history.back();
 }
 
@@ -151,27 +177,34 @@ async function handlePopState(event) {
   const state = event.state;
   const rawRoute = parseHash();
   let nextRoute = state?.route && VALID_ROUTES.has(state.route) ? state.route : rawRoute || 'menu';
-  let nextParams = state?.params ?? null;
+  let nextParams = state?.params ?? parseHashParams() ?? null;
 
   // Never allow back-navigation onto Splash once finished
   if (nextRoute === 'splash' && splashCompleted) {
     nextRoute = 'menu';
     nextParams = null;
-    globalThis.history.replaceState(buildState('menu', null), '', hashFor('menu'));
+    globalThis.history.replaceState(buildState('menu', null), '', hashFor('menu', null));
   }
 
   // Redirect game without options to menu
   if (nextRoute === 'game' && !nextParams) {
     nextRoute = 'menu';
     nextParams = null;
-    globalThis.history.replaceState(buildState('menu', null), '', hashFor('menu'));
+    globalThis.history.replaceState(buildState('menu', null), '', hashFor('menu', null));
+  }
+
+  // Redirect review without id to menu
+  if (nextRoute === 'review' && !nextParams?.id) {
+    nextRoute = 'menu';
+    nextParams = null;
+    globalThis.history.replaceState(buildState('menu', null), '', hashFor('menu', null));
   }
 
   // Check interceptor before leaving current screen
   if (beforeLeaveHook && currentRoute && currentRoute !== nextRoute) {
     const allowed = await beforeLeaveHook({ from: currentRoute, to: nextRoute });
     if (!allowed) {
-      globalThis.history.pushState(buildState(currentRoute, currentParams), '', hashFor(currentRoute));
+      globalThis.history.pushState(buildState(currentRoute, currentParams), '', hashFor(currentRoute, currentParams));
       return;
     }
   }
@@ -235,6 +268,7 @@ export function initRouter() {
   }
 
   const initialHash = parseHash();
+  const initialParams = parseHashParams();
 
   if (initialHash === 'game') {
     // Deep-linking to #/game without options redirects to menu
@@ -243,9 +277,19 @@ export function initRouter() {
     return;
   }
 
+  if (initialHash === 'review') {
+    splashCompleted = true;
+    if (initialParams?.id) {
+      applyRoute('review', initialParams, { replace: true });
+    } else {
+      applyRoute('menu', null, { replace: true });
+    }
+    return;
+  }
+
   if (initialHash && initialHash !== 'splash') {
     splashCompleted = true;
-    applyRoute(initialHash, null, { replace: true });
+    applyRoute(initialHash, initialParams, { replace: true });
     return;
   }
 

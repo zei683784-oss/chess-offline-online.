@@ -8,8 +8,12 @@
 import { Chess } from 'chess.js';
 import { t } from '../i18n/translations.js';
 import { getPieceSvg } from './pieces.js';
+import { BADGE_META, getClassSymbolSvg } from './classBadges.js';
 
 export { getPieceSvg };
+
+const DEFAULT_ARROW_COLOR = '#76c043';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
@@ -46,6 +50,8 @@ function prefersReducedMotion() {
  * @param {((move: {from:string,to:string,promotion?:string,san?:string}) => void) | null} [options.onMove]
  * @param {((ctx: {from:string,to:string,color:'w'|'b',choices:string[]}) => Promise<string|null>) | null} [options.onPromotionRequest]
  * @param {((square: string|null) => void) | null} [options.onSelect]
+ * @param {{ square: string, type: string } | null} [options.moveBadge=null] Review-only badge overlay
+ * @param {Array<{ from: string, to: string, color?: string }>} [options.arrows=[]] Review-only arrow overlays
  */
 export function createBoard(options = {}) {
   const chess = new Chess(options.fen || undefined);
@@ -61,6 +67,8 @@ export function createBoard(options = {}) {
     checkSquare: options.highlights?.checkSquare || null,
     squares: options.highlights?.squares ? { ...options.highlights.squares } : {},
   };
+  let moveBadge = options.moveBadge || null;
+  let arrows = Array.isArray(options.arrows) ? options.arrows.slice() : [];
 
   let selectedSquare = null;
   let legalTargets = new Map(); // targetSquare -> array of verbose moves
@@ -108,6 +116,7 @@ export function createBoard(options = {}) {
   function renderGrid() {
     grid.replaceChildren();
     squareEls.clear();
+    grid.dataset.orientation = orientation;
 
     const ordered = getOrderedSquares();
     for (const info of ordered) {
@@ -192,6 +201,190 @@ export function createBoard(options = {}) {
 
       // Accessible square label
       btn.setAttribute('aria-label', nextCode ? `${sq} ${nextCode}` : sq);
+    }
+
+    syncArrowsOverlay();
+    syncBadgeOverlay();
+  }
+
+  function squareToDisplayCoords(sq) {
+    if (typeof sq !== 'string' || !/^[a-h][1-8]$/.test(sq)) return null;
+    const fileIdx = FILES.indexOf(sq[0]);
+    const rankNum = Number(sq[1]);
+    if (orientation === 'w') {
+      return { col: fileIdx, row: 8 - rankNum };
+    }
+    return { col: 7 - fileIdx, row: rankNum - 1 };
+  }
+
+  function buildArrowShape(from, to, color) {
+    const a = squareToDisplayCoords(from);
+    const b = squareToDisplayCoords(to);
+    if (!a || !b || (a.col === b.col && a.row === b.row)) return null;
+
+    const sqSize = 100;
+    const x1 = (a.col + 0.5) * sqSize;
+    const y1 = (a.row + 0.5) * sqSize;
+    const x2 = (b.col + 0.5) * sqSize;
+    const y2 = (b.row + 0.5) * sqSize;
+
+    const dc = b.col - a.col;
+    const dr = b.row - a.row;
+    const isKnight = (Math.abs(dc) === 2 && Math.abs(dr) === 1) || (Math.abs(dc) === 1 && Math.abs(dr) === 2);
+
+    const shaftW = 20;
+    const headW = 48;
+    const headL = 36;
+    const startPull = 16;
+    const endTipPull = 10;
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('opacity', '0.86');
+
+    if (isKnight) {
+      // L-shaped Chess.com-style bent arrow along the longer axis first
+      const horizFirst = Math.abs(dc) === 2;
+      const elbowX = horizFirst ? x2 : x1;
+      const elbowY = horizFirst ? y1 : y2;
+
+      const sdx = Math.sign(elbowX - x1);
+      const sdy = Math.sign(elbowY - y1);
+      const edx = Math.sign(x2 - elbowX);
+      const edy = Math.sign(y2 - elbowY);
+
+      const sx = x1 + sdx * startPull;
+      const sy = y1 + sdy * startPull;
+      const tipX = x2 - edx * endTipPull;
+      const tipY = y2 - edy * endTipPull;
+      const baseX = tipX - edx * headL;
+      const baseY = tipY - edy * headL;
+
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', `M ${sx} ${sy} L ${elbowX} ${elbowY} L ${baseX} ${baseY}`);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', String(shaftW));
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      g.appendChild(path);
+
+      const px = -edy * (headW / 2);
+      const py = edx * (headW / 2);
+      const head = document.createElementNS(SVG_NS, 'polygon');
+      head.setAttribute('points', `${tipX},${tipY} ${baseX + px},${baseY + py} ${baseX - px},${baseY - py}`);
+      head.setAttribute('fill', color);
+      g.appendChild(head);
+      return g;
+    }
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return null;
+    const ux = dx / len;
+    const uy = dy / len;
+
+    const sx = x1 + ux * startPull;
+    const sy = y1 + uy * startPull;
+    const tipX = x2 - ux * endTipPull;
+    const tipY = y2 - uy * endTipPull;
+    const baseX = tipX - ux * headL;
+    const baseY = tipY - uy * headL;
+
+    const line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('x1', String(sx));
+    line.setAttribute('y1', String(sy));
+    line.setAttribute('x2', String(baseX));
+    line.setAttribute('y2', String(baseY));
+    line.setAttribute('stroke', color);
+    line.setAttribute('stroke-width', String(shaftW));
+    line.setAttribute('stroke-linecap', 'round');
+    g.appendChild(line);
+
+    const px = -uy * (headW / 2);
+    const py = ux * (headW / 2);
+    const head = document.createElementNS(SVG_NS, 'polygon');
+    head.setAttribute('points', `${tipX},${tipY} ${baseX + px},${baseY + py} ${baseX - px},${baseY - py}`);
+    head.setAttribute('fill', color);
+    g.appendChild(head);
+    return g;
+  }
+
+  function syncArrowsOverlay() {
+    const existing = grid.querySelector('.board-arrows');
+    if (!Array.isArray(arrows) || arrows.length === 0) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    let svg = existing;
+    if (!svg) {
+      svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', 'board-arrows');
+      svg.setAttribute('viewBox', '0 0 800 800');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('dir', 'ltr');
+    }
+    svg.replaceChildren();
+
+    let count = 0;
+    for (const arrow of arrows) {
+      if (!arrow || !arrow.from || !arrow.to) continue;
+      const shape = buildArrowShape(arrow.from, arrow.to, arrow.color || DEFAULT_ARROW_COLOR);
+      if (shape) {
+        svg.appendChild(shape);
+        count += 1;
+      }
+    }
+
+    if (count === 0) {
+      svg.remove();
+      return;
+    }
+    if (!svg.parentNode) {
+      grid.appendChild(svg);
+    }
+  }
+
+  function syncBadgeOverlay() {
+    const existing = grid.querySelector('.board-badge-layer');
+    if (!moveBadge || !moveBadge.square || !BADGE_META[moveBadge.type]) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const pos = squareToDisplayCoords(moveBadge.square);
+    if (!pos) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const meta = BADGE_META[moveBadge.type];
+    let layer = existing;
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.className = 'board-badge-layer';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.setAttribute('dir', 'ltr');
+    }
+
+    const badge = document.createElement('span');
+    badge.className = 'sq__badge';
+    badge.dataset.badgeType = moveBadge.type;
+    badge.dataset.badgeSquare = moveBadge.square;
+    badge.style.setProperty('--badge-color', meta.color);
+
+    // Position strictly in displayed top-right corner without clipping at board edges.
+    // Board is 8x8 => 12.5% per square; badge width/height is 4.75% (~38% of a square).
+    const rightPct = pos.col === 7 ? 0.35 : (7 - pos.col) * 12.5 - 0.35;
+    const topPct = pos.row === 0 ? 0.35 : pos.row * 12.5 - 0.35;
+    badge.style.right = `${rightPct}%`;
+    badge.style.top = `${topPct}%`;
+    badge.innerHTML = getClassSymbolSvg(moveBadge.type);
+
+    layer.replaceChildren(badge);
+    if (!layer.parentNode) {
+      grid.appendChild(layer);
     }
   }
 
@@ -360,6 +553,12 @@ export function createBoard(options = {}) {
           squares: opts.highlights.squares ? { ...opts.highlights.squares } : {},
         };
       }
+      if ('moveBadge' in opts) {
+        moveBadge = opts.moveBadge || null;
+      }
+      if ('arrows' in opts) {
+        arrows = Array.isArray(opts.arrows) ? opts.arrows.slice() : [];
+      }
       chess.load(fen);
       selectedSquare = null;
       legalTargets.clear();
@@ -372,6 +571,16 @@ export function createBoard(options = {}) {
           animatePieceMove(from, to, movedPiece.color, movedPiece.type);
         }
       }
+    },
+
+    setMoveBadge(nextBadge = null) {
+      moveBadge = nextBadge || null;
+      syncBadgeOverlay();
+    },
+
+    setArrows(nextArrows = []) {
+      arrows = Array.isArray(nextArrows) ? nextArrows.slice() : [];
+      syncArrowsOverlay();
     },
 
     setHighlights(next = {}) {
