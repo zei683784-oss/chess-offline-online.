@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { chooseBestMove, resolveLevelConfig, pickRandomLegalMove } from '../src/engine/ai.js';
+import {
+  chooseBestMove,
+  LEVEL_CONFIG,
+  resolveLevelConfig,
+  pickRandomLegalMove,
+} from '../src/engine/ai.js';
 
 const TEST_POSITIONS = [
   // Openings
@@ -51,7 +56,13 @@ const NO_LEGAL_MOVES = [
 ];
 
 async function runTests() {
-  console.log(`Testing AI across ${TEST_POSITIONS.length} positions × 5 levels...\n`);
+  const levels = Object.keys(LEVEL_CONFIG).map(Number).sort((a, b) => a - b);
+  assert.deepEqual(levels, [1, 2, 3, 4, 5], 'Expected LEVEL_CONFIG to define levels 1..5');
+  for (const level of levels) {
+    const cfg = LEVEL_CONFIG[level];
+    assert.ok(cfg.timeLimitMs > 0 && cfg.maxNodes > 0 && cfg.maxDepth >= 1, `Invalid config for L${level}`);
+  }
+  console.log(`Testing AI across ${TEST_POSITIONS.length} positions × ${levels.length} levels...\n`);
 
   // Verify zero-legal-moves positions return null safely
   for (const pos of NO_LEGAL_MOVES) {
@@ -60,15 +71,20 @@ async function runTests() {
   }
   console.log('✓ Positions with zero legal moves safely return null');
 
-  for (let level = 1; level <= 5; level += 1) {
+  for (const level of levels) {
     const cfg = resolveLevelConfig(level);
     let maxMs = 0;
     let totalMs = 0;
-    let maxAllowedMs = cfg.timeLimitMs + 250; // small scheduling tolerance for JS event loop
+    const maxAllowedMs = cfg.timeLimitMs + 400; // scheduling + mate-safety guard tolerance
 
     for (const pos of TEST_POSITIONS) {
       const t0 = Date.now();
-      const result = chooseBestMove({ fen: pos.fen, level });
+      const result = chooseBestMove({
+        fen: pos.fen,
+        level,
+        timeLimitMs: cfg.timeLimitMs,
+        maxNodes: cfg.maxNodes,
+      });
       const wallMs = Date.now() - t0;
 
       assert.ok(result && result.move, `Level ${level} returned no move for ${pos.name}`);
@@ -86,16 +102,17 @@ async function runTests() {
 
     const avgMs = Math.round(totalMs / TEST_POSITIONS.length);
     console.log(
-      `✓ Level ${level} (${cfg.id.padEnd(12)}): avg=${String(avgMs).padStart(4)}ms  max=${String(maxMs).padStart(4)}ms  cap=${cfg.timeLimitMs}ms`
+      `✓ Level ${level} (${cfg.id.padEnd(12)}): avg=${String(avgMs).padStart(4)}ms  max=${String(maxMs).padStart(4)}ms  cap=${cfg.timeLimitMs}ms  nodeCap=${cfg.maxNodes}`
     );
   }
 
-  // Play 5 full AI-vs-random games to completion without errors
+  // Play 5 full AI-vs-random games to completion without errors (using production caps)
   console.log('\nPlaying 5 full AI-vs-random games to completion...');
   for (let g = 1; g <= 5; g += 1) {
     const chess = new Chess();
     const aiColor = g % 2 === 1 ? 'w' : 'b';
     const aiLevel = ((g - 1) % 3) + 1; // Levels 1-3 for quick full games
+    const aiCfg = resolveLevelConfig(aiLevel);
     let plies = 0;
     const maxPlies = 300;
 
@@ -106,7 +123,8 @@ async function runTests() {
           fen: chess.fen(),
           history: chess.history(),
           level: aiLevel,
-          timeLimitMs: 300,
+          timeLimitMs: aiCfg.timeLimitMs,
+          maxNodes: aiCfg.maxNodes,
         });
         assert.ok(res && res.move, `Game ${g}: AI returned null before game over`);
         chosen = res.move;

@@ -14,8 +14,13 @@ import { Chess } from 'chess.js';
 import { PIECE_VALUES } from './eval.js';
 import { bookContinuations, positionKey } from './openingBook.js';
 
-const MATE_SCORE = 100_000;
+export const MATE_SCORE = 100_000;
+export const MATE_THRESHOLD = MATE_SCORE - 500;
 const INF = 1_000_000_000;
+
+export function isMateScore(score) {
+  return Math.abs(score) >= MATE_THRESHOLD;
+}
 
 // Piece-square tables oriented from White's perspective (index 0 = a8, index 63 = h1),
 // mirroring src/engine/eval.js so ai.js stays consistent while eval.js remains untouched.
@@ -150,6 +155,7 @@ const BITS_QSIDE_CASTLE = 64;
  * - `humanBonuses`: enable opening/style centipawn adjustments on safe candidates
  * - `mateIn1Prob`: probability of immediately playing a forced mate in 1
  * - `timeLimitMs`: hard per-move search time cap
+ * - `maxNodes`: deterministic per-move search node cap guard
  * - `thinkMinMs` / `thinkMaxMs`: natural UI thinking delay range (ms)
  */
 export const LEVEL_CONFIG = Object.freeze({
@@ -167,6 +173,7 @@ export const LEVEL_CONFIG = Object.freeze({
     bookDepth: 6,
     mateIn1Prob: 0.95,
     timeLimitMs: 350,
+    maxNodes: 25_000,
     thinkMinMs: 400,
     thinkMaxMs: 560,
   }),
@@ -184,6 +191,7 @@ export const LEVEL_CONFIG = Object.freeze({
     bookDepth: 8,
     mateIn1Prob: 1,
     timeLimitMs: 500,
+    maxNodes: 35_000,
     thinkMinMs: 450,
     thinkMaxMs: 650,
   }),
@@ -201,6 +209,7 @@ export const LEVEL_CONFIG = Object.freeze({
     bookDepth: 10,
     mateIn1Prob: 1,
     timeLimitMs: 800,
+    maxNodes: 100_000,
     thinkMinMs: 520,
     thinkMaxMs: 740,
   }),
@@ -218,6 +227,7 @@ export const LEVEL_CONFIG = Object.freeze({
     bookDepth: Infinity,
     mateIn1Prob: 1,
     timeLimitMs: 1000,
+    maxNodes: 160_000,
     thinkMinMs: 600,
     thinkMaxMs: 820,
   }),
@@ -235,6 +245,7 @@ export const LEVEL_CONFIG = Object.freeze({
     bookDepth: Infinity,
     mateIn1Prob: 1,
     timeLimitMs: 1500,
+    maxNodes: 250_000,
     thinkMinMs: 680,
     thinkMaxMs: 900,
   }),
@@ -534,6 +545,64 @@ function pickWeightedBookMove(fen, rootMoves, rng) {
   return legalEntries[legalEntries.length - 1].move;
 }
 
+function hasMateIn1(chess) {
+  const moves = chess._moves({ legal: true });
+  for (let i = 0; i < moves.length; i += 1) {
+    chess._makeMove(moves[i]);
+    const isMate = chess.inCheck() && chess._moves({ legal: true }).length === 0;
+    chess._undoMove();
+    if (isMate) return true;
+  }
+  return false;
+}
+
+function hasForcedMateIn2(chess) {
+  if (hasMateIn1(chess)) return true;
+  const oppMoves = chess._moves({ legal: true });
+  for (let i = 0; i < oppMoves.length; i += 1) {
+    chess._makeMove(oppMoves[i]);
+    const defMoves = chess._moves({ legal: true });
+    if (defMoves.length === 0) {
+      const isMate = chess.inCheck();
+      chess._undoMove();
+      if (isMate) return true;
+      continue;
+    }
+    let allMated = true;
+    for (let j = 0; j < defMoves.length; j += 1) {
+      chess._makeMove(defMoves[j]);
+      const oppHasM1 = hasMateIn1(chess);
+      chess._undoMove();
+      if (!oppHasM1) {
+        allMated = false;
+        break;
+      }
+    }
+    chess._undoMove();
+    if (allMated) return true;
+  }
+  return false;
+}
+
+/**
+ * Check whether playing internal move `im` allows the opponent a forced mate.
+ * Returns 1 if it allows mate-in-1, 2 if it allows mate-in-2 (when `checkMate2`), or 0 if safe.
+ */
+function moveMateThreat(chess, im, checkMate2) {
+  chess._makeMove(im);
+  const replyCount = chess._moves({ legal: true }).length;
+  let threat = 0;
+  if (replyCount === 0) {
+    threat = 0; // Checkmate delivered or stalemate — no opponent mate threat
+  } else if (hasMateIn1(chess)) {
+    threat = 1;
+  } else if (checkMate2 && hasForcedMateIn2(chess)) {
+    threat = 2;
+  }
+  chess._undoMove();
+  return threat;
+}
+
 function findMateIn1Moves(chess, rootMoves) {
   const mates = [];
   for (const move of rootMoves) {
@@ -554,31 +623,48 @@ function selectWithSoftmax(candidates, config, rng) {
     return candidates[0];
   }
 
-  // Occasional believable slip among candidates ranked 2..N (all still inside safetyMargin)
-  if (config.mistakeRate > 0 && n >= 2 && rng() < config.mistakeRate) {
-    const idx = 1 + Math.floor(rng() * (n - 1));
-    return candidates[Math.min(idx, n - 1)];
+  // Never apply mistakeRate or centipawn softmax arithmetic to forced mate scores
+  if (isMateScore(candidates[0].safeForSide) || isMateScore(candidates[0].rankingScore)) {
+    return candidates[0];
   }
 
-  const topScore = candidates[0].rankingScore;
-  const weights = new Array(n);
-  let total = 0;
+  // Keep only non-mate candidates for centipawn softmax/mistake sampling
+  const pool = [];
   for (let i = 0; i < n; i += 1) {
-    const w = Math.exp((candidates[i].rankingScore - topScore) / config.temperature);
+    const c = candidates[i];
+    if (!isMateScore(c.safeForSide) && !isMateScore(c.rankingScore)) {
+      pool.push(c);
+    }
+  }
+  if (pool.length <= 1) {
+    return pool[0] || candidates[0];
+  }
+
+  // Occasional believable slip among candidates ranked 2..N (all still inside safetyMargin)
+  if (config.mistakeRate > 0 && pool.length >= 2 && rng() < config.mistakeRate) {
+    const idx = 1 + Math.floor(rng() * (pool.length - 1));
+    return pool[Math.min(idx, pool.length - 1)];
+  }
+
+  const topScore = pool[0].rankingScore;
+  const weights = new Array(pool.length);
+  let total = 0;
+  for (let i = 0; i < pool.length; i += 1) {
+    const w = Math.exp((pool[i].rankingScore - topScore) / config.temperature);
     weights[i] = w;
     total += w;
   }
 
   if (!(total > 0) || !Number.isFinite(total)) {
-    return candidates[0];
+    return pool[0];
   }
 
   let r = rng() * total;
-  for (let i = 0; i < n; i += 1) {
+  for (let i = 0; i < pool.length; i += 1) {
     r -= weights[i];
-    if (r < 0) return candidates[i];
+    if (r < 0) return pool[i];
   }
-  return candidates[n - 1];
+  return pool[pool.length - 1];
 }
 
 /**
@@ -646,18 +732,27 @@ export function chooseBestMove({
     };
   }
 
+  const checkMate2 = config.level >= 3;
+
   // Opening book lookup (weighted random while within level's bookDepth)
   if (useBook && nextPly <= config.bookDepth) {
     const bookMove = pickWeightedBookMove(chess.fen(), rootMoves, rng);
     if (bookMove) {
-      return {
-        move: toCompactMove(bookMove),
-        score: 0,
-        depth: 0,
-        nodes: 1,
-        elapsedMs: Date.now() - startTime,
-        fromBook: true,
-      };
+      const targetUci = moveKey(bookMove);
+      const bookInternal = chess
+        ._moves({ legal: true })
+        .find((im) => `${sq0x88ToAlg(im.from)}${sq0x88ToAlg(im.to)}${im.promotion || ''}` === targetUci);
+      if (!bookInternal || moveMateThreat(chess, bookInternal, checkMate2) === 0) {
+        return {
+          move: toCompactMove(bookMove),
+          score: 0,
+          depth: 0,
+          nodes: 1,
+          elapsedMs: Date.now() - startTime,
+          fromBook: true,
+        };
+      }
+      // If a book move unexpectedly allows mate-in-1 (or mate-in-2 for L3-L5), fall through to search
     }
   }
 
@@ -690,6 +785,7 @@ export function chooseBestMove({
     const uci = `${sq0x88ToAlg(im.from)}${sq0x88ToAlg(im.to)}${im.promotion || ''}`;
     return { im, verbose: verboseByKey.get(uci), key: uci, code: internalMoveCode(im) };
   });
+  const pairByKey = new Map(rootPairs.map((p) => [p.key, p]));
 
   const tt = new Map();
   const TT_EXACT = 0;
@@ -698,7 +794,7 @@ export function chooseBestMove({
 
   const state = {
     nodes: 0,
-    maxNodes: Number.isFinite(maxNodes) && maxNodes > 0 ? maxNodes : Infinity,
+    maxNodes: Number.isFinite(maxNodes) && maxNodes > 0 ? maxNodes : config.maxNodes,
     aborted: false,
     deadline,
     maxQuiescence: config.quiescenceDepth,
@@ -759,14 +855,14 @@ export function chooseBestMove({
       return alpha;
     }
 
-    // In check: cannot stand pat. If depth budget remains, search all legal evasions.
-    if (ply >= maxCheckPly) {
-      return staticEvalWhite(chess) * (chess._turn === 'w' ? 1 : -1);
-    }
-
+    // In check: cannot stand pat. Always detect checkmate before ply cutoff.
     const evasions = chess._moves({ legal: true });
     if (evasions.length === 0) {
       return -MATE_SCORE + ply;
+    }
+
+    if (ply >= maxCheckPly) {
+      return staticEvalWhite(chess) * (chess._turn === 'w' ? 1 : -1);
     }
 
     orderInternalMoves(evasions, 0);
@@ -888,6 +984,9 @@ export function chooseBestMove({
         if (i === 0) {
           // Always search the PV move with full window to establish the exact baseline
           searchAlpha = -INF;
+        } else if (isMateScore(iterBestScore)) {
+          // Never do centipawn margin arithmetic on mate scores
+          searchAlpha = iterBestScore > 0 ? MATE_THRESHOLD - 1 : -INF;
         } else {
           const drawMargin =
             iterBestIsDraw && iterBestScore > CONVERSION_WIN_THRESHOLD_CP
@@ -895,7 +994,7 @@ export function chooseBestMove({
               : 0;
           searchAlpha = iterBestScore - (config.safetyMargin + bonusCushion + drawMargin);
         }
-      } else if (i > 0 && iterBestIsDraw && iterBestScore > CONVERSION_WIN_THRESHOLD_CP) {
+      } else if (i > 0 && iterBestIsDraw && iterBestScore > CONVERSION_WIN_THRESHOLD_CP && !isMateScore(iterBestScore)) {
         // When the current best move is a winning draw/repetition, widen alpha so a winning alternative is found
         searchAlpha = iterBestScore - CONVERSION_DRAW_PENALTY_CP;
       }
@@ -959,18 +1058,21 @@ export function chooseBestMove({
     completedDepth = depth;
 
     // Early exit on forced mate found
-    if (Math.abs(bestScoreForSide) >= MATE_SCORE - 100) {
+    if (isMateScore(bestScoreForSide)) {
       break;
     }
   }
 
-  // Apply realistic conversion penalty when clearly winning and a move repeats or stalemates
+  // Apply realistic conversion penalty when clearly winning (non-mate) and a move repeats or stalemates
   const rawBestForSide = lastRootScored[0].scoreForSide;
-  const clearlyWinning = rawBestForSide > CONVERSION_WIN_THRESHOLD_CP;
+  const clearlyWinning = !isMateScore(rawBestForSide) && rawBestForSide > CONVERSION_WIN_THRESHOLD_CP;
 
   const withConversion = lastRootScored.map((entry) => {
     const isRepOrStale = drawsByMoveKey.has(entry.key);
-    const convPenalty = clearlyWinning && isRepOrStale ? CONVERSION_DRAW_PENALTY_CP : 0;
+    const convPenalty =
+      clearlyWinning && isRepOrStale && !isMateScore(entry.scoreForSide)
+        ? CONVERSION_DRAW_PENALTY_CP
+        : 0;
     return {
       move: entry.move,
       key: entry.key,
@@ -988,31 +1090,43 @@ export function chooseBestMove({
       a.key.localeCompare(b.key)
   );
 
-  // Safety filter: discard root moves worse than the best move by more than safetyMargin cp
+  // Safety filter: separate mate scores from centipawn safetyMargin math
   const bestSafeForSide = withConversion[0].safeForSide;
   let safeCandidates;
-  if (config.safetyMargin > 0) {
+  if (bestSafeForSide >= MATE_THRESHOLD) {
+    safeCandidates = withConversion.filter(
+      (entry) => !entry.failedLow && entry.safeForSide >= MATE_THRESHOLD
+    );
+  } else if (bestSafeForSide <= -MATE_THRESHOLD) {
+    // Only keep moves tied for the longest forced-mate defense (never drop to a faster mate)
+    safeCandidates = withConversion.filter(
+      (entry) => !entry.failedLow && entry.safeForSide === bestSafeForSide
+    );
+  } else if (config.safetyMargin > 0) {
     safeCandidates = withConversion.filter(
       (entry) =>
-        !entry.failedLow && bestSafeForSide - entry.safeForSide <= config.safetyMargin
+        !entry.failedLow &&
+        entry.safeForSide > -MATE_THRESHOLD &&
+        bestSafeForSide - entry.safeForSide <= config.safetyMargin
     );
-    if (safeCandidates.length === 0) {
-      safeCandidates = [withConversion[0]];
-    }
   } else {
     safeCandidates = [withConversion[0]];
   }
+  if (safeCandidates.length === 0) {
+    safeCandidates = [withConversion[0]];
+  }
 
-  // Apply human-like bonuses (L1–L3 only) to compute rankingScore for softmax selection
+  // Apply human-like bonuses (L1–L3 only, never on forced mate scores)
   const rankedCandidates = safeCandidates.map((entry) => {
-    const bonus = config.humanBonuses
-      ? computeHumanBonus(entry.move, {
-          nextPly,
-          rootColor,
-          movedPieceSquares,
-          lastOwnMove,
-        })
-      : 0;
+    const bonus =
+      config.humanBonuses && !isMateScore(entry.safeForSide)
+        ? computeHumanBonus(entry.move, {
+            nextPly,
+            rootColor,
+            movedPieceSquares,
+            lastOwnMove,
+          })
+        : 0;
     return {
       ...entry,
       rankingScore: entry.safeForSide + bonus,
@@ -1023,7 +1137,79 @@ export function chooseBestMove({
     (a, b) => b.rankingScore - a.rankingScore || a.key.localeCompare(b.key)
   );
 
-  const chosen = selectWithSoftmax(rankedCandidates, config, rng);
+  // Mate-safety invariant:
+  // - ALL levels never allow a forced mate in 1 when any legal alternative avoids it.
+  // - L3–L5 never allow a forced mate in 2 when any legal alternative avoids it
+  //   (and if every move allows mate in 2, still prefer one that avoids mate in 1).
+  const threatCache = new Map();
+  const getThreat = (key) => {
+    if (threatCache.has(key)) return threatCache.get(key);
+    const pair = pairByKey.get(key);
+    const t = pair ? moveMateThreat(chess, pair.im, checkMate2) : 0;
+    threatCache.set(key, t);
+    return t;
+  };
+
+  // Build ordered pool for softmax up to topN, keeping only completely safe candidates (threat === 0)
+  const safeTopPool = [];
+  for (let i = 0; i < rankedCandidates.length && safeTopPool.length < config.topN; i += 1) {
+    const cand = rankedCandidates[i];
+    if (getThreat(cand.key) === 0) {
+      safeTopPool.push(cand);
+    }
+  }
+
+  let chosen = null;
+  if (safeTopPool.length > 0) {
+    chosen = selectWithSoftmax(safeTopPool, config, rng);
+  } else {
+    // Expand fallback search to ALL remaining scored moves and any unsearched root moves (e.g. after depth-1 cutoff)
+    const seenKeys = new Set(rankedCandidates.map((c) => c.key));
+    const fallbackPool = [...withConversion.filter((c) => !seenKeys.has(c.key))];
+    for (const entry of withConversion) {
+      seenKeys.add(entry.key);
+    }
+    for (const pair of rootPairs) {
+      if (!seenKeys.has(pair.key)) {
+        fallbackPool.push({
+          move: pair.verbose,
+          key: pair.key,
+          rawScore: 0,
+          rawForSide: 0,
+          safeForSide: 0,
+          failedLow: true,
+        });
+      }
+    }
+
+    let firstMate2AvoidsMate1 = null;
+    for (const cand of fallbackPool) {
+      const t = getThreat(cand.key);
+      if (t === 0) {
+        chosen = cand;
+        break;
+      }
+      if (t === 2 && !firstMate2AvoidsMate1) {
+        firstMate2AvoidsMate1 = cand;
+      }
+    }
+    if (!chosen) {
+      if (firstMate2AvoidsMate1) {
+        chosen = firstMate2AvoidsMate1;
+      } else {
+        for (const cand of rankedCandidates) {
+          if (getThreat(cand.key) === 2) {
+            chosen = cand;
+            break;
+          }
+        }
+      }
+    }
+    if (!chosen) {
+      chosen = rankedCandidates[0];
+    }
+  }
+
   bestMove = chosen.move;
 
   return {
