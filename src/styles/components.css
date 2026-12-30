@@ -643,6 +643,14 @@ dialog.sheet::backdrop {
   color: var(--color-gold-400);
 }
 
+.option-desc {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  min-block-size: 1.45em;
+}
+
 @keyframes sheet-slide-up {
   from {
     opacity: 0;

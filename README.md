@@ -11,6 +11,16 @@ A mobile-first, bilingual (Arabic RTL / English LTR), offline-capable Chess Prog
 - **Learn & Tactics**: 3 progressive tiers (22 validated items) — Piece Movement (`6`), Special Rules (`4`), and Tactics & Puzzles (`3` Forks, `3` Pins, `3` Skewers, `3` Mate in 1) — with 2-tap hints, reset, instant feedback, explanations, and persistent progress.
 - **Navigation & PWA**: Hash-based router (`#/splash`, `#/menu`, `#/game`, `#/learn`, `#/about`) with Android/browser Back-button support, Web App Manifest, and Workbox offline precaching (`vite-plugin-pwa`).
 
+## AI Difficulty Levels
+
+| Level | Name | Approx. Strength | Opening Book | Behavior |
+| --- | --- | --- | --- | --- |
+| L1 | Beginner | ~600 | First 6 plies | Depth 2 + qdepth 2, wide safety margin (`400cp`), human opening bonuses, soft randomness (`temp 110`, `10%` slip inside safe moves), finds mate in 1 ~95% of the time. Avoids hanging queen/rook for free. |
+| L2 | Casual | ~900 | First 8 plies | Depth 2 + qdepth 2, safety margin (`250cp`), human opening bonuses, moderate randomness (`temp 70`, `6%` slip inside safe moves), always finds mate in 1. |
+| L3 | Intermediate | ~1250 | First 10 plies | Depth 3 + qdepth 1, tight safety margin (`150cp`), human opening bonuses, low randomness (`temp 40`, `3%` slip), always finds mate in 1. |
+| L4 | Advanced | ~1600 | Full book lines | Depth 3–4 (~1s cap), strict safety margin (`80cp`), small randomness (`temp 18`, `0%` slip), no opening bias bonuses. |
+| L5 | Master | ~2000+ | Full book lines | Depth 4+ (~1.5s cap), always selects the strongest evaluated move (`temp 0`), realistic win conversion (avoids stalemate/repetition when clearly winning). |
+
 ## Scripts
 
 ```bash

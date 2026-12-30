@@ -10,11 +10,11 @@ import { showRecentGamesDialog } from '../ui/recentGamesSheet.js';
 import { getRecentGames } from '../data/recentGames.js';
 
 const AI_LEVELS = [
-  { id: 'beginner', labelKey: 'level.beginner', subKey: 'level.beginnerSub' },
-  { id: 'casual', labelKey: 'level.casual', subKey: 'level.casualSub' },
-  { id: 'intermediate', labelKey: 'level.intermediate', subKey: 'level.intermediateSub' },
-  { id: 'advanced', labelKey: 'level.advanced', subKey: 'level.advancedSub' },
-  { id: 'master', labelKey: 'level.master', subKey: 'level.masterSub' },
+  { id: 'beginner', labelKey: 'level.beginner', subKey: 'level.beginnerSub', descKey: 'level.beginnerDesc' },
+  { id: 'casual', labelKey: 'level.casual', subKey: 'level.casualSub', descKey: 'level.casualDesc' },
+  { id: 'intermediate', labelKey: 'level.intermediate', subKey: 'level.intermediateSub', descKey: 'level.intermediateDesc' },
+  { id: 'advanced', labelKey: 'level.advanced', subKey: 'level.advancedSub', descKey: 'level.advancedDesc' },
+  { id: 'master', labelKey: 'level.master', subKey: 'level.masterSub', descKey: 'level.masterDesc' },
 ];
 
 const SIDES = [
@@ -248,6 +248,9 @@ export function renderMenu(container) {
               `
             ).join('')}
           </div>
+          <p class="option-desc" data-el="level-desc" aria-live="polite">${t(
+            AI_LEVELS.find((l) => l.id === selectedLevel)?.descKey || 'level.casualDesc'
+          )}</p>
         </div>
 
         <div class="sheet__group">
@@ -283,6 +286,7 @@ export function renderMenu(container) {
   container.replaceChildren(screen);
 
   const dialog = screen.querySelector('dialog.sheet');
+  const levelDescEl = screen.querySelector('[data-el="level-desc"]');
   attachDialogLightDismissFallback(dialog);
   let closeRecentDialog = null;
 
@@ -302,6 +306,10 @@ export function renderMenu(container) {
       screen.querySelectorAll('[data-level]').forEach((b) => {
         b.setAttribute('aria-pressed', String(b.dataset.level === selectedLevel));
       });
+      const matched = AI_LEVELS.find((l) => l.id === selectedLevel);
+      if (levelDescEl && matched) {
+        levelDescEl.textContent = t(matched.descKey);
+      }
       return;
     }
 

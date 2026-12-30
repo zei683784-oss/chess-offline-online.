@@ -658,13 +658,20 @@ export function renderGame(container, params) {
 
   let aiRequestStart = 0;
 
+  function getTargetThinkMs() {
+    const minMs = levelConfig.thinkMinMs ?? MIN_THINK_MS;
+    const maxMs = Math.max(minMs, levelConfig.thinkMaxMs ?? minMs);
+    return minMs + Math.floor(Math.random() * (maxMs - minMs + 1));
+  }
+
   function handleWorkerMessage(event) {
     const data = event.data;
     if (!data || data.id !== aiRequestId || !mounted || !session.aiThinking) {
       return;
     }
     const elapsed = Date.now() - aiRequestStart;
-    const waitMs = Math.max(0, MIN_THINK_MS - elapsed);
+    const targetThinkMs = getTargetThinkMs();
+    const waitMs = Math.max(0, targetThinkMs - elapsed);
 
     globalThis.clearTimeout(aiDelayTimer);
     aiDelayTimer = globalThis.setTimeout(() => {

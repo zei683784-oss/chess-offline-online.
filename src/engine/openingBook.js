@@ -446,3 +446,70 @@ export function lookupBook(fen) {
 export function isStandardStartFen(fen) {
   return positionKey(fen) === positionKey(STANDARD_START_FEN);
 }
+
+let cachedContinuations = null;
+
+/**
+ * Build a transposition-aware map from positionKey(fen) to weighted UCI
+ * continuation candidates derived from all OPENING_LINES.
+ * @returns {Map<string, Array<{ uci: string, weight: number }>>}
+ */
+export function buildContinuationsMap() {
+  const countsByKey = new Map();
+
+  for (const line of OPENING_LINES) {
+    const chess = new Chess();
+    for (let i = 0; i < line.moves.length; i += 1) {
+      const key = positionKey(chess.fen());
+      const san = line.moves[i];
+      const moved = chess.move(san);
+      if (!moved) {
+        throw new Error(`Invalid opening move "${san}" (ply ${i + 1}) in "${line.nameEn}"`);
+      }
+      const uci = `${moved.from}${moved.to}${moved.promotion || ''}`;
+
+      let moveCounts = countsByKey.get(key);
+      if (!moveCounts) {
+        moveCounts = new Map();
+        countsByKey.set(key, moveCounts);
+      }
+      moveCounts.set(uci, (moveCounts.get(uci) || 0) + 1);
+    }
+  }
+
+  const map = new Map();
+  for (const [key, moveCounts] of countsByKey.entries()) {
+    const entries = [];
+    for (const [uci, weight] of moveCounts.entries()) {
+      entries.push({ uci, weight });
+    }
+    entries.sort((a, b) => b.weight - a.weight || a.uci.localeCompare(b.uci));
+    map.set(key, entries);
+  }
+
+  return map;
+}
+
+function getContinuationsMap() {
+  if (!cachedContinuations) {
+    cachedContinuations = buildContinuationsMap();
+  }
+  return cachedContinuations;
+}
+
+/**
+ * Return weighted legal book continuations for a FEN position.
+ * Transposition-aware via positionKey(fen) (FEN fields 1-3).
+ * Returns an empty array when the position is not in any opening line prefix.
+ *
+ * @param {string} fen
+ * @returns {Array<{ uci: string, weight: number }>}
+ */
+export function bookContinuations(fen) {
+  const key = positionKey(fen);
+  if (!key) return [];
+  const entries = getContinuationsMap().get(key);
+  if (!entries) return [];
+  return entries.map((e) => ({ uci: e.uci, weight: e.weight }));
+}
+
