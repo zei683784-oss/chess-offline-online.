@@ -311,3 +311,167 @@ export function showGameOverDialog({
     }
   };
 }
+
+/**
+ * Show a sleek match pause/menu dialog during fullscreen gameplay.
+ * Keeps secondary actions (Sound, Language, Restart/Draw, Resign, Menu)
+ * neatly tucked away so the chessboard owns the entire screen.
+ *
+ * @param {object} opts
+ * @param {string} [opts.badge]
+ * @param {boolean} opts.soundOn
+ * @param {boolean} [opts.showRestart=false]
+ * @param {boolean} [opts.showDraw=false]
+ * @param {boolean} [opts.canResign=true]
+ * @param {boolean} [opts.canDraw=true]
+ * @param {() => boolean} [opts.onToggleSound]
+ * @param {() => void} [opts.onToggleLang]
+ * @param {() => void} [opts.onRestart]
+ * @param {() => void} [opts.onDraw]
+ * @param {() => void} [opts.onResign]
+ * @param {() => void} [opts.onMenu]
+ * @returns {() => void} cleanup function
+ */
+export function showGameMenuDialog({
+  badge = '',
+  soundOn = true,
+  showRestart = false,
+  showDraw = false,
+  canResign = true,
+  canDraw = true,
+  onToggleSound,
+  onToggleLang,
+  onRestart,
+  onDraw,
+  onResign,
+  onMenu,
+}) {
+  const iconSoundOn = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
+  const iconSoundOff = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+  const iconLang = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
+  const iconRestart = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>`;
+  const iconDraw = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="9" x2="19" y2="9"/><line x1="5" y1="15" x2="19" y2="15"/></svg>`;
+  const iconResign = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`;
+  const iconMenu = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
+
+  const dialog = mountDialog({
+    centered: true,
+    closedBy: 'any',
+    className: 'game-menu-dialog',
+    ariaLabelledBy: 'modal-gamemenu-title',
+    innerHtml: `
+      <div class="sheet__content game-menu">
+        <div class="game-menu__head">
+          <h2 id="modal-gamemenu-title" class="sheet__title game-menu__title">${t('game.menu')}</h2>
+          ${badge ? `<span class="badge badge--gold">${badge}</span>` : ''}
+        </div>
+
+        <div class="game-menu__toggles">
+          <button
+            type="button"
+            class="game-menu__chip ${soundOn ? 'is-active' : ''}"
+            data-action="toggle-sound"
+            data-no-click-sfx="true"
+            aria-pressed="${soundOn}"
+          >
+            <span class="game-menu__chip-icon" data-el="sound-icon">${soundOn ? iconSoundOn : iconSoundOff}</span>
+            <span>${t('action.sound')}</span>
+            <span class="game-menu__chip-state" data-el="sound-state">${soundOn ? t('action.on') : t('action.off')}</span>
+          </button>
+
+          <button type="button" class="game-menu__chip" data-action="toggle-lang">
+            <span class="game-menu__chip-icon">${iconLang}</span>
+            <span>${t('action.language')}</span>
+            <span class="game-menu__chip-state">${t('action.langSwitch')}</span>
+          </button>
+        </div>
+
+        <div class="game-menu__list">
+          ${showRestart ? `
+            <button type="button" class="game-menu__item" data-action="restart">
+              ${iconRestart}
+              <span>${t('game.restart')}</span>
+            </button>
+          ` : ''}
+          ${showDraw ? `
+            <button type="button" class="game-menu__item" data-action="draw" ${canDraw ? '' : 'disabled'}>
+              ${iconDraw}
+              <span>${t('lan.drawOffer')}</span>
+            </button>
+          ` : ''}
+          <button type="button" class="game-menu__item game-menu__item--danger" data-action="resign" ${canResign ? '' : 'disabled'}>
+            ${iconResign}
+            <span>${t('game.resign')}</span>
+          </button>
+          <button type="button" class="game-menu__item" data-action="menu">
+            ${iconMenu}
+            <span>${t('game.mainMenu')}</span>
+          </button>
+        </div>
+
+        <button type="button" class="btn btn--primary btn--full game-menu__resume" data-action="resume">
+          ${t('game.resume')}
+        </button>
+      </div>
+    `,
+  });
+
+  let closed = false;
+  const closeAnd = (cb) => {
+    if (closed) return;
+    closed = true;
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    cb?.();
+  };
+
+  dialog.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-action]');
+    if (!btn || btn.disabled) return;
+    const action = btn.dataset.action;
+
+    if (action === 'toggle-sound') {
+      const next = Boolean(onToggleSound?.());
+      btn.classList.toggle('is-active', next);
+      btn.setAttribute('aria-pressed', String(next));
+      const iconEl = btn.querySelector('[data-el="sound-icon"]');
+      const stateEl = btn.querySelector('[data-el="sound-state"]');
+      if (iconEl) iconEl.innerHTML = next ? iconSoundOn : iconSoundOff;
+      if (stateEl) stateEl.textContent = next ? t('action.on') : t('action.off');
+    } else if (action === 'toggle-lang') {
+      closeAnd(onToggleLang);
+    } else if (action === 'restart') {
+      closeAnd(onRestart);
+    } else if (action === 'draw') {
+      closeAnd(onDraw);
+    } else if (action === 'resign') {
+      closeAnd(onResign);
+    } else if (action === 'menu') {
+      closeAnd(onMenu);
+    } else if (action === 'resume') {
+      closeAnd(null);
+    }
+  });
+
+  dialog.addEventListener('close', () => {
+    if (!closed) {
+      closed = true;
+      dialog.remove();
+    }
+  });
+
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeAnd(null);
+  });
+
+  dialog.showModal();
+
+  return () => {
+    if (!closed) {
+      closed = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+    }
+  };
+}

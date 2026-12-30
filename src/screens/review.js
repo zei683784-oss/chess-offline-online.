@@ -962,8 +962,10 @@ export function renderReview(container, params) {
 
     if (changed && !silent && clamped >= 0) {
       const ply = res.plies[clamped];
-      if (ply.san.includes('#')) playSfx('gameOver');
+      if (ply.san.includes('#')) playSfx('checkmate');
       else if (ply.san.includes('+')) playSfx('check');
+      else if (ply.san.includes('=')) playSfx('promote');
+      else if (ply.san.startsWith('O-O')) playSfx('castle');
       else if (ply.san.includes('x')) playSfx('capture');
       else playSfx('move');
     }

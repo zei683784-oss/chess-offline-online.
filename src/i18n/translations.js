@@ -116,6 +116,11 @@ export const dictionaries = {
     'game.restartTitle': 'Restart match?',
     'game.restartDesc': 'This clears the current match and starts a fresh game with the same settings.',
     'game.restartConfirm': 'Restart',
+    'game.menu': 'Menu',
+    'game.menuAria': 'Open match menu',
+    'game.resume': 'Resume Game',
+    'action.sound': 'Sound',
+    'action.language': 'Language',
 
     // Placeholder Learn screen
     'learn.title': 'Learn Chess',
@@ -766,6 +771,11 @@ export const dictionaries = {
     'game.restartTitle': 'إعادة بدء المباراة؟',
     'game.restartDesc': 'سيتم مسح المباراة الحالية وبدء مباراة جديدة بنفس الإعدادات.',
     'game.restartConfirm': 'إعادة',
+    'game.menu': 'القائمة',
+    'game.menuAria': 'فتح قائمة المباراة',
+    'game.resume': 'متابعة اللعب',
+    'action.sound': 'الصوت',
+    'action.language': 'اللغة',
 
     // Placeholder Learn screen
     'learn.title': 'تعلم الشطرنج',

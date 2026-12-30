@@ -1111,3 +1111,479 @@ dialog.gameover-dialog--loss {
     min-block-size: 5rem;
   }
 }
+
+/* ============================================================
+   Fullscreen Focus Mode Game HUD (Board-First, Zero Clutter)
+   Scoped to .game-screen--focus so Learn/Tactics/Review stay untouched.
+   ============================================================ */
+.game-screen--focus {
+  --board: min(
+    calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px),
+    calc(100vw - var(--safe-left) - var(--safe-right) - 248px)
+  );
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  min-block-size: 100dvh;
+  inline-size: 100%;
+  overflow: hidden;
+  padding-block-start: max(8px, var(--safe-top));
+  padding-block-end: max(8px, var(--safe-bottom));
+  padding-left: max(10px, var(--safe-left));
+  padding-right: max(10px, var(--safe-right));
+  background: radial-gradient(circle at 50% 50%, #2d2b25 0%, #1c1b18 68%, #131311 100%);
+}
+
+.focus-stage {
+  direction: ltr;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: minmax(108px, 1fr) auto minmax(108px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top    board menu"
+    "status board ."
+    "bottom board undo";
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 10px;
+}
+
+.focus-board-area {
+  grid-area: board;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+}
+
+.game-screen--focus .board-wrap {
+  inline-size: var(--board);
+  block-size: var(--board);
+  border-radius: 6px;
+  border: 1px solid rgba(226, 189, 107, 0.22);
+  box-shadow:
+    0 20px 56px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+/* Minimal translucent player strips (top = opponent, bottom = you) */
+.focus-player {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-inline-size: 0;
+  max-inline-size: 16rem;
+  justify-self: start;
+  padding: 8px 11px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  backdrop-filter: blur(8px);
+}
+
+.focus-player--top {
+  grid-area: top;
+  align-self: start;
+}
+
+.focus-player--bottom {
+  grid-area: bottom;
+  align-self: end;
+}
+
+.focus-player__identity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.focus-player__name {
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.focus-player .player-bar__captured {
+  justify-content: flex-start;
+  min-block-size: 1.05rem;
+  flex-wrap: nowrap;
+}
+
+/* Subtle live status pill */
+.focus-status-slot {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-inline-size: 0;
+}
+
+.focus-status {
+  max-inline-size: 16rem;
+  min-block-size: 30px;
+  padding-inline: 12px;
+  padding-block: 4px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.focus-status.game-status--thinking {
+  background: rgba(226, 189, 107, 0.12);
+  border-color: rgba(226, 189, 107, 0.34);
+}
+
+.focus-status.game-status--check {
+  background: rgba(226, 100, 100, 0.2);
+  border-color: rgba(226, 100, 100, 0.55);
+}
+
+/* Minimal floating corner controls: Menu (top) & Undo (bottom) */
+.focus-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-inline-size: 46px;
+  min-block-size: 46px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(44, 43, 39, 0.86);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.focus-btn svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.focus-btn:hover:not(:disabled) {
+  background: rgba(61, 59, 53, 0.96);
+  border-color: rgba(226, 189, 107, 0.42);
+}
+
+.focus-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.focus-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.focus-btn--menu {
+  grid-area: menu;
+  justify-self: end;
+  align-self: start;
+  inline-size: 46px;
+  block-size: 46px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.focus-btn--undo {
+  grid-area: undo;
+  justify-self: end;
+  align-self: end;
+  padding-inline: 16px;
+  block-size: 46px;
+  border-radius: var(--radius-pill);
+  border-color: rgba(226, 189, 107, 0.28);
+}
+
+.focus-btn--undo:hover:not(:disabled) {
+  background: var(--color-gold-soft);
+  border-color: var(--color-border-strong);
+  color: var(--color-gold-300);
+}
+
+.focus-btn--undo:disabled {
+  opacity: 0.38;
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Portrait Mobile: Full-bleed edge-to-edge board inside 100dvh, zero scroll */
+@media (orientation: portrait) {
+  .game-screen--focus {
+    --board: min(
+      calc(100vw - var(--safe-left) - var(--safe-right) - 12px),
+      calc(100dvh - var(--safe-top) - var(--safe-bottom) - 172px)
+    );
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    overflow: hidden;
+    padding-block-start: max(8px, var(--safe-top));
+    padding-block-end: max(10px, var(--safe-bottom));
+    padding-left: max(6px, var(--safe-left));
+    padding-right: max(6px, var(--safe-right));
+  }
+
+  .game-screen--focus .focus-stage {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top    top    menu"
+      "status status status"
+      "board  board  board"
+      "bottom undo   undo";
+    column-gap: 8px;
+    row-gap: 8px;
+    max-inline-size: 36rem;
+    margin-inline: auto;
+  }
+
+  .game-screen--focus.game-screen--lan .focus-stage {
+    grid-template-areas:
+      "top    top    menu"
+      "status status status"
+      "board  board  board"
+      "bottom bottom bottom";
+  }
+
+  .game-screen--focus .board-wrap {
+    inline-size: var(--board);
+    block-size: var(--board);
+  }
+
+  .focus-player {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    inline-size: 100%;
+    max-inline-size: none;
+    justify-self: stretch;
+    align-self: center;
+    min-block-size: 46px;
+    padding: 6px 10px;
+  }
+
+  .focus-player__identity {
+    inline-size: auto;
+    flex-shrink: 0;
+  }
+
+  .focus-player .player-bar__captured {
+    justify-content: flex-end;
+    flex: 1 1 auto;
+  }
+
+  .focus-status-slot {
+    justify-content: center;
+  }
+
+  .focus-status {
+    max-inline-size: 100%;
+  }
+
+  .focus-btn--menu {
+    align-self: center;
+  }
+
+  .focus-btn--undo {
+    align-self: center;
+    padding-inline: 14px;
+  }
+}
+
+/* Compact landscape tweak so narrow phones never clip rails */
+@media (orientation: landscape) and (max-width: 700px) {
+  .game-screen--focus {
+    --board: min(
+      calc(100dvh - var(--safe-top) - var(--safe-bottom) - 12px),
+      calc(100vw - var(--safe-left) - var(--safe-right) - 210px)
+    );
+  }
+
+  .focus-stage {
+    grid-template-columns: minmax(90px, 1fr) auto minmax(90px, 1fr);
+    column-gap: 8px;
+  }
+
+  .focus-btn--undo .focus-btn__label {
+    display: none;
+  }
+
+  .focus-btn--undo {
+    padding-inline: 0;
+    inline-size: 46px;
+    border-radius: 50%;
+  }
+}
+
+/* ============================================================
+   Match Pause / Menu Dialog (.game-menu-dialog)
+   ============================================================ */
+dialog.game-menu-dialog {
+  inline-size: min(calc(100% - 28px), 22.5rem);
+  border-radius: var(--radius-xl);
+  border: 1px solid rgba(226, 189, 107, 0.22);
+  background: var(--color-bg-base);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.game-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+}
+
+.game-menu__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.game-menu__title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.game-menu__toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.game-menu__chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-block-size: 62px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.game-menu__chip.is-active {
+  border-color: rgba(226, 189, 107, 0.42);
+  background: var(--color-gold-soft);
+  color: var(--color-gold-300);
+}
+
+.game-menu__chip:active {
+  transform: scale(0.96);
+}
+
+.game-menu__chip-icon svg {
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+}
+
+.game-menu__chip-state {
+  font-size: 0.72rem;
+  opacity: 0.82;
+}
+
+.game-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.game-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 46px;
+  padding-inline: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.game-menu__item svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  flex-shrink: 0;
+  opacity: 0.88;
+}
+
+.game-menu__item:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-default);
+}
+
+.game-menu__item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.game-menu__item--danger {
+  color: #ffb3b3;
+  border-color: rgba(226, 100, 100, 0.24);
+}
+
+.game-menu__item--danger:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+  border-color: rgba(226, 100, 100, 0.5);
+}
+
+.game-menu__resume {
+  margin-block-start: 2px;
+}
+
+@media (orientation: landscape) and (max-height: 440px) {
+  .game-menu {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .game-menu__chip {
+    min-block-size: 50px;
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .game-menu__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+}

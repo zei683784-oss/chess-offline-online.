@@ -5,8 +5,7 @@ import { isSoundEnabled, toggleSound, playSfx, unlockAudio, getAudioState } from
 import { haptic } from '../audio/haptics.js';
 import { navigate, setBeforeLeave, getCurrentRoute } from '../router.js';
 import { createBoard, getPieceSvg } from '../ui/board.js';
-import { createHistoryPanel } from '../ui/history.js';
-import { showConfirmDialog, showPromotionDialog, showGameOverDialog } from '../ui/modal.js';
+import { showConfirmDialog, showPromotionDialog, showGameOverDialog, showGameMenuDialog } from '../ui/modal.js';
 import { resolveLevelConfig, pickRandomLegalMove } from '../engine/ai.js';
 import { recordFinishedGame, extractMovesUci } from '../data/recentGames.js';
 
@@ -23,9 +22,10 @@ const CAPTURE_ORDER = ['q', 'r', 'b', 'n', 'p'];
 
 const ICONS = {
   back: `<svg class="back-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`,
+  menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`,
   soundOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
   soundOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
-  undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
+  undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
   restart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>`,
   resign: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
   draw: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="9" x2="19" y2="9"/><line x1="5" y1="15" x2="19" y2="15"/></svg>`,
@@ -189,8 +189,14 @@ function playEndFeedback(outcome) {
 }
 
 function playMoveAudioAndHaptic(chess, moveResult) {
-  // Always let the last move/capture sound play, layering checkmate sting on mate
-  if (moveResult?.captured) {
+  // Always let the last move/capture/castle/promote sound play, layering checkmate sting on mate
+  if (moveResult?.promotion) {
+    playSfx('promote');
+    haptic('capture');
+  } else if (moveResult?.flags && (moveResult.flags.includes('k') || moveResult.flags.includes('q'))) {
+    playSfx('castle');
+    haptic('light');
+  } else if (moveResult?.captured) {
     playSfx('capture');
     haptic('capture');
   } else {
@@ -335,93 +341,64 @@ export function renderGame(container, params) {
   let aiTimeoutTimer = null;
   let gameOverTimer = null;
   let closeGameOver = null;
+  let closeMenu = null;
   let mounted = true;
   let confirmingLeave = false;
 
   const screen = document.createElement('section');
-  screen.className = 'game-screen screen--entering';
+  screen.className = 'game-screen game-screen--focus screen--entering';
   screen.setAttribute('aria-label', t('game.title'));
 
-  const soundOn = isSoundEnabled();
   const topPlayerColor = aiSide;
   const bottomPlayerColor = session.playerSide;
 
   screen.innerHTML = `
-    <div class="game-screen__inner" data-board-side="${boardSide}" dir="ltr">
-      <div class="game-playfield" data-el="playfield"></div>
-
-      <div class="game-panel" dir="${panelDir}">
-        <header class="topbar game-topbar">
-          <button
-            type="button"
-            class="icon-btn"
-            data-action="back"
-            aria-label="${t('nav.back')}"
-          >
-            ${ICONS.back}
-          </button>
-          <div class="game-topbar__center">
-            <h1 class="game-topbar__title">${t('game.title')}</h1>
-            <span class="badge badge--gold">${t(`level.${levelConfig.id}`)}</span>
-          </div>
-          <div class="topbar__group">
-            <button
-              type="button"
-              class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
-              data-action="toggle-sound"
-              data-no-click-sfx="true"
-              aria-pressed="${soundOn}"
-              aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
-            >
-              ${soundOn ? ICONS.soundOn : ICONS.soundOff}
-            </button>
-            <button
-              type="button"
-              class="icon-btn"
-              data-action="toggle-lang"
-              aria-label="${t('action.langSwitchAria')}"
-            >
-              ${t('action.langSwitch')}
-            </button>
-          </div>
-        </header>
-
-        <div class="player-bar" data-bar="top">
-          <div class="player-bar__meta">
-            <span class="player-bar__dot player-bar__dot--${topPlayerColor}" aria-hidden="true"></span>
-            <span class="player-bar__name">${t('game.ai', { level: t(`level.${levelConfig.id}`) })}</span>
-            <span class="player-bar__thinking thinking-dots" data-el="opponent-thinking" hidden aria-hidden="true"><span></span><span></span><span></span></span>
-          </div>
-          <div class="player-bar__captured" data-captured="${topPlayerColor}"></div>
+    <div class="focus-stage" dir="ltr">
+      <div class="focus-player focus-player--top" data-bar="top" dir="${panelDir}">
+        <div class="focus-player__identity">
+          <span class="player-bar__dot player-bar__dot--${topPlayerColor}" aria-hidden="true"></span>
+          <span class="focus-player__name">${t('game.ai', { level: t(`level.${levelConfig.id}`) })}</span>
+          <span class="player-bar__thinking thinking-dots" data-el="opponent-thinking" hidden aria-hidden="true"><span></span><span></span><span></span></span>
         </div>
-
-        <div class="game-status" data-el="status" role="status" aria-live="polite"></div>
-
-        <div class="game-history-slot" data-el="history-slot" style="display: contents;"></div>
-
-        <div class="player-bar" data-bar="bottom">
-          <div class="player-bar__meta">
-            <span class="player-bar__dot player-bar__dot--${bottomPlayerColor}" aria-hidden="true"></span>
-            <span class="player-bar__name">${t('game.you')}</span>
-          </div>
-          <div class="player-bar__captured" data-captured="${bottomPlayerColor}"></div>
-        </div>
-
-        <div class="game-controls" role="toolbar" aria-label="${t('game.title')}">
-          <button type="button" class="ctrl-btn" data-action="undo" aria-label="${t('game.undo')}">
-            ${ICONS.undo}
-            <span class="ctrl-btn__label">${t('game.undo')}</span>
-          </button>
-          <button type="button" class="ctrl-btn" data-action="restart" aria-label="${t('game.restart')}">
-            ${ICONS.restart}
-            <span class="ctrl-btn__label">${t('game.restart')}</span>
-          </button>
-          <button type="button" class="ctrl-btn" data-action="resign" aria-label="${t('game.resign')}">
-            ${ICONS.resign}
-            <span class="ctrl-btn__label">${t('game.resign')}</span>
-          </button>
-        </div>
+        <div class="player-bar__captured" data-captured="${topPlayerColor}"></div>
       </div>
+
+      <div class="focus-status-slot" dir="${panelDir}">
+        <div class="game-status focus-status" data-el="status" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="focus-board-area">
+        <div class="game-playfield" data-el="playfield"></div>
+      </div>
+
+      <div class="focus-player focus-player--bottom" data-bar="bottom" dir="${panelDir}">
+        <div class="focus-player__identity">
+          <span class="player-bar__dot player-bar__dot--${bottomPlayerColor}" aria-hidden="true"></span>
+          <span class="focus-player__name">${t('game.you')}</span>
+        </div>
+        <div class="player-bar__captured" data-captured="${bottomPlayerColor}"></div>
+      </div>
+
+      <button
+        type="button"
+        class="focus-btn focus-btn--menu"
+        data-action="open-menu"
+        aria-label="${t('game.menuAria')}"
+        aria-haspopup="dialog"
+      >
+        ${ICONS.menu}
+      </button>
+
+      <button
+        type="button"
+        class="focus-btn focus-btn--undo"
+        data-action="undo"
+        aria-label="${t('game.undo')}"
+        dir="${panelDir}"
+      >
+        ${ICONS.undo}
+        <span class="focus-btn__label">${t('game.undo')}</span>
+      </button>
     </div>
   `;
 
@@ -431,11 +408,6 @@ export function renderGame(container, params) {
   const statusEl = screen.querySelector('[data-el="status"]');
   const opponentThinkingEl = screen.querySelector('[data-el="opponent-thinking"]');
   const undoBtn = screen.querySelector('[data-action="undo"]');
-  const resignBtn = screen.querySelector('[data-action="resign"]');
-  const historySlot = screen.querySelector('[data-el="history-slot"]');
-
-  const historyPanel = createHistoryPanel();
-  historySlot.replaceWith(historyPanel.el);
 
   const board = createBoard({
     fen: session.chess.fen(),
@@ -531,9 +503,7 @@ export function renderGame(container, params) {
       !session.gameOver &&
       session.chess.history().length >= (session.playerSide === 'b' ? 2 : 1);
     undoBtn.disabled = !canUndo;
-    resignBtn.disabled = session.gameOver;
     board.setInteractive(!session.gameOver && !session.aiThinking && isPlayerTurn);
-    historyPanel.setMoves(chess.history());
     updateCapturedStrips();
   }
 
@@ -800,56 +770,63 @@ export function renderGame(container, params) {
   };
   document.addEventListener('visibilitychange', handleVisibility);
 
-  screen.addEventListener('click', async (event) => {
+  screen.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-action]');
     if (!btn) return;
     const action = btn.dataset.action;
 
-    if (action === 'back') {
-      const allowed = await confirmLeave();
-      if (allowed) {
-        activeSession = null;
-        void navigate('menu', null, { replace: true, skipGuard: true });
-      }
-    } else if (action === 'toggle-lang') {
-      toggleLanguage();
-    } else if (action === 'toggle-sound') {
-      unlockAudio();
-      const active = toggleSound();
-      btn.classList.toggle('icon-btn--active', active);
-      btn.classList.toggle('icon-btn--muted', !active);
-      btn.setAttribute('aria-pressed', String(active));
-      btn.setAttribute('aria-label', active ? t('action.soundOnAria') : t('action.soundOffAria'));
-      btn.innerHTML = active ? ICONS.soundOn : ICONS.soundOff;
-      if (active) playSfx('click');
-    } else if (action === 'undo') {
+    if (action === 'undo') {
       handleUndo();
-    } else if (action === 'restart') {
-      const res = await showConfirmDialog({
-        title: t('game.restartTitle'),
-        message: t('game.restartDesc'),
-        confirmLabel: t('game.restartConfirm'),
-        cancelLabel: t('nav.cancel'),
-        danger: true,
+    } else if (action === 'open-menu') {
+      closeMenu?.();
+      closeMenu = showGameMenuDialog({
+        badge: t(`level.${levelConfig.id}`),
+        soundOn: isSoundEnabled(),
+        showRestart: true,
+        canResign: !session.gameOver,
+        onToggleSound: () => {
+          unlockAudio();
+          const active = toggleSound();
+          if (active) playSfx('click');
+          return active;
+        },
+        onToggleLang: () => toggleLanguage(),
+        onRestart: async () => {
+          const res = await showConfirmDialog({
+            title: t('game.restartTitle'),
+            message: t('game.restartDesc'),
+            confirmLabel: t('game.restartConfirm'),
+            cancelLabel: t('nav.cancel'),
+            danger: true,
+          });
+          if (res === 'confirm') startFreshMatch();
+        },
+        onResign: async () => {
+          if (session.gameOver) return;
+          const res = await showConfirmDialog({
+            title: t('game.resignTitle'),
+            message: t('game.resignDesc'),
+            confirmLabel: t('game.resignConfirm'),
+            cancelLabel: t('nav.cancel'),
+            danger: true,
+          });
+          if (res === 'confirm') {
+            aiRequestId += 1;
+            scheduleGameOver({
+              outcome: 'loss',
+              reasonCode: 'resign',
+              winner: session.playerSide === 'w' ? 'b' : 'w',
+            });
+          }
+        },
+        onMenu: async () => {
+          const allowed = await confirmLeave();
+          if (allowed) {
+            activeSession = null;
+            void navigate('menu', null, { replace: true, skipGuard: true });
+          }
+        },
       });
-      if (res === 'confirm') startFreshMatch();
-    } else if (action === 'resign') {
-      if (session.gameOver) return;
-      const res = await showConfirmDialog({
-        title: t('game.resignTitle'),
-        message: t('game.resignDesc'),
-        confirmLabel: t('game.resignConfirm'),
-        cancelLabel: t('nav.cancel'),
-        danger: true,
-      });
-      if (res === 'confirm') {
-        aiRequestId += 1;
-        scheduleGameOver({
-          outcome: 'loss',
-          reasonCode: 'resign',
-          winner: session.playerSide === 'w' ? 'b' : 'w',
-        });
-      }
     }
   });
 
@@ -943,6 +920,7 @@ export function renderGame(container, params) {
     clearGameOverTimer();
     terminateWorker();
     document.removeEventListener('visibilitychange', handleVisibility);
+    closeMenu?.();
     closeGameOver?.();
     board.destroy();
     if (import.meta.env.DEV && window.__chessTest) {
@@ -971,94 +949,52 @@ function renderLanGame(container, params) {
   let mounted = true;
   let confirmingLeave = false;
   let closeGameOver = null;
+  let closeMenu = null;
   let gameOverTimer = null;
   let drawDeclinedBanner = false;
   let rematchWaiting = Boolean(lanSession.rematchRequestedLocal && !lanSession.rematchRequestedRemote);
   let leavingConfirmed = false;
 
   const screen = document.createElement('section');
-  screen.className = 'game-screen screen--entering';
+  screen.className = 'game-screen game-screen--focus game-screen--lan screen--entering';
   screen.setAttribute('aria-label', t('game.title'));
 
   screen.innerHTML = `
-    <div class="game-screen__inner" data-board-side="${boardSide}" dir="ltr">
-      <div class="game-playfield" data-el="playfield"></div>
-
-      <div class="game-panel" dir="${panelDir}">
-        <header class="topbar game-topbar">
-          <button
-            type="button"
-            class="icon-btn"
-            data-action="back"
-            aria-label="${t('nav.back')}"
-          >
-            ${ICONS.back}
-          </button>
-          <div class="game-topbar__center">
-            <h1 class="game-topbar__title">${t('game.title')}</h1>
-            <div class="game-topbar__badges">
-              <span class="badge badge--gold">${role === 'host' ? t('lan.badgeHost') : t('lan.badgeGuest')}</span>
-              ${lanSession.encrypted ? `<span class="badge badge--success">${t('lan.encrypted')}</span>` : ''}
-            </div>
-          </div>
-          <div class="topbar__group">
-            <button
-              type="button"
-              class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
-              data-action="toggle-sound"
-              data-no-click-sfx="true"
-              aria-pressed="${soundOn}"
-              aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
-            >
-              ${soundOn ? ICONS.soundOn : ICONS.soundOff}
-            </button>
-            <button
-              type="button"
-              class="icon-btn"
-              data-action="toggle-lang"
-              aria-label="${t('action.langSwitchAria')}"
-            >
-              ${t('action.langSwitch')}
-            </button>
-          </div>
-        </header>
-
-        <div class="player-bar" data-bar="top">
-          <div class="player-bar__meta">
-            <span class="player-bar__dot player-bar__dot--${opponentSide}" aria-hidden="true"></span>
-            <span class="player-bar__name">${lanSession.opponentName || t('lan.opponent')}</span>
-            <span class="player-bar__thinking thinking-dots" data-el="opponent-thinking" hidden aria-hidden="true"><span></span><span></span><span></span></span>
-          </div>
-          <div class="player-bar__captured" data-captured="${opponentSide}"></div>
+    <div class="focus-stage" dir="ltr">
+      <div class="focus-player focus-player--top" data-bar="top" dir="${panelDir}">
+        <div class="focus-player__identity">
+          <span class="player-bar__dot player-bar__dot--${opponentSide}" aria-hidden="true"></span>
+          <span class="focus-player__name">${lanSession.opponentName || t('lan.opponent')}</span>
+          <span class="player-bar__thinking thinking-dots" data-el="opponent-thinking" hidden aria-hidden="true"><span></span><span></span><span></span></span>
         </div>
-
-        <div class="game-status" data-el="status" role="status" aria-live="polite"></div>
-
-        <div class="game-history-slot" data-el="history-slot" style="display: contents;"></div>
-
-        <div class="player-bar" data-bar="bottom">
-          <div class="player-bar__meta">
-            <span class="player-bar__dot player-bar__dot--${localSide}" aria-hidden="true"></span>
-            <span class="player-bar__name">${t('game.you')}</span>
-          </div>
-          <div class="player-bar__captured" data-captured="${localSide}"></div>
-        </div>
-
-        <div class="game-controls" role="toolbar" aria-label="${t('game.title')}">
-          <button type="button" class="ctrl-btn" data-action="undo" disabled aria-disabled="true" aria-label="${t('game.undo')}">
-            ${ICONS.undo}
-            <span class="ctrl-btn__label">${t('game.undo')}</span>
-          </button>
-          <button type="button" class="ctrl-btn" data-action="draw" aria-label="${t('lan.drawOffer')}">
-            ${ICONS.draw}
-            <span class="ctrl-btn__label">${t('lan.drawOffer')}</span>
-          </button>
-          <button type="button" class="ctrl-btn" data-action="resign" aria-label="${t('game.resign')}">
-            ${ICONS.resign}
-            <span class="ctrl-btn__label">${t('game.resign')}</span>
-          </button>
-        </div>
+        <div class="player-bar__captured" data-captured="${opponentSide}"></div>
       </div>
+
+      <div class="focus-status-slot" dir="${panelDir}">
+        <div class="game-status focus-status" data-el="status" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="focus-board-area">
+        <div class="game-playfield" data-el="playfield"></div>
+      </div>
+
+      <div class="focus-player focus-player--bottom" data-bar="bottom" dir="${panelDir}">
+        <div class="focus-player__identity">
+          <span class="player-bar__dot player-bar__dot--${localSide}" aria-hidden="true"></span>
+          <span class="focus-player__name">${t('game.you')}</span>
+        </div>
+        <div class="player-bar__captured" data-captured="${localSide}"></div>
+      </div>
+
+      <button
+        type="button"
+        class="focus-btn focus-btn--menu"
+        data-action="open-menu"
+        aria-label="${t('game.menuAria')}"
+        aria-haspopup="dialog"
+      >
+        ${ICONS.menu}
+      </button>
     </div>
   `;
 
@@ -1067,12 +1003,6 @@ function renderLanGame(container, params) {
   const playfield = screen.querySelector('[data-el="playfield"]');
   const statusEl = screen.querySelector('[data-el="status"]');
   const opponentThinkingEl = screen.querySelector('[data-el="opponent-thinking"]');
-  const drawBtn = screen.querySelector('[data-action="draw"]');
-  const resignBtn = screen.querySelector('[data-action="resign"]');
-  const historySlot = screen.querySelector('[data-el="history-slot"]');
-
-  const historyPanel = createHistoryPanel();
-  historySlot.replaceWith(historyPanel.el);
 
   const board = createBoard({
     fen: lanSession.chess.fen(),
@@ -1152,10 +1082,7 @@ function renderLanGame(container, params) {
       statusEl.innerHTML = `<span>${t('lan.waitingOpponentMove')}</span><span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span>`;
     }
 
-    drawBtn.disabled = lanSession.gameOver || lanSession.disconnected;
-    resignBtn.disabled = lanSession.gameOver || lanSession.disconnected;
     board.setInteractive(!lanSession.gameOver && !lanSession.disconnected && isMyTurn);
-    historyPanel.setMoves(chess.history());
     updateCapturedStrips();
   }
 
@@ -1382,55 +1309,65 @@ function renderLanGame(container, params) {
     return confirmLeaveLan();
   });
 
-  screen.addEventListener('click', async (event) => {
+  screen.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-action]');
     if (!btn) return;
     const action = btn.dataset.action;
 
-    if (action === 'back') {
-      const ok = await confirmLeaveLan();
-      if (ok) {
-        void navigate('menu', null, { replace: true, skipGuard: true });
-      }
-    } else if (action === 'toggle-lang') {
-      toggleLanguage();
-    } else if (action === 'toggle-sound') {
-      unlockAudio();
-      const active = toggleSound();
-      btn.classList.toggle('icon-btn--active', active);
-      btn.classList.toggle('icon-btn--muted', !active);
-      btn.setAttribute('aria-pressed', String(active));
-      btn.setAttribute('aria-label', active ? t('action.soundOnAria') : t('action.soundOffAria'));
-      btn.innerHTML = active ? ICONS.soundOn : ICONS.soundOff;
-      if (active) playSfx('click');
-    } else if (action === 'draw') {
-      if (lanSession.gameOver || lanSession.disconnected) return;
-      const res = await showConfirmDialog({
-        title: t('lan.drawOfferTitle'),
-        message: t('lan.drawOfferDesc'),
-        confirmLabel: t('lan.drawOfferSend'),
-        cancelLabel: t('nav.cancel'),
+    if (action === 'open-menu') {
+      const badgeParts = [role === 'host' ? t('lan.badgeHost') : t('lan.badgeGuest')];
+      if (lanSession.encrypted) badgeParts.push(t('lan.encrypted'));
+      closeMenu?.();
+      closeMenu = showGameMenuDialog({
+        badge: badgeParts.join(' • '),
+        soundOn: isSoundEnabled(),
+        showDraw: true,
+        canDraw: !lanSession.gameOver && !lanSession.disconnected,
+        canResign: !lanSession.gameOver && !lanSession.disconnected,
+        onToggleSound: () => {
+          unlockAudio();
+          const active = toggleSound();
+          if (active) playSfx('click');
+          return active;
+        },
+        onToggleLang: () => toggleLanguage(),
+        onDraw: async () => {
+          if (lanSession.gameOver || lanSession.disconnected) return;
+          const res = await showConfirmDialog({
+            title: t('lan.drawOfferTitle'),
+            message: t('lan.drawOfferDesc'),
+            confirmLabel: t('lan.drawOfferSend'),
+            cancelLabel: t('nav.cancel'),
+          });
+          if (res === 'confirm') {
+            await lanSession.offerDraw();
+          }
+        },
+        onResign: async () => {
+          if (lanSession.gameOver || lanSession.disconnected) return;
+          const res = await showConfirmDialog({
+            title: t('game.resignTitle'),
+            message: t('game.resignDesc'),
+            confirmLabel: t('game.resignConfirm'),
+            cancelLabel: t('nav.cancel'),
+            danger: true,
+          });
+          if (res === 'confirm') {
+            await lanSession.sendResign();
+            scheduleLanGameOver({
+              outcome: 'loss',
+              reasonCode: 'resign',
+              winner: opponentSide,
+            });
+          }
+        },
+        onMenu: async () => {
+          const ok = await confirmLeaveLan();
+          if (ok) {
+            void navigate('menu', null, { replace: true, skipGuard: true });
+          }
+        },
       });
-      if (res === 'confirm') {
-        await lanSession.offerDraw();
-      }
-    } else if (action === 'resign') {
-      if (lanSession.gameOver || lanSession.disconnected) return;
-      const res = await showConfirmDialog({
-        title: t('game.resignTitle'),
-        message: t('game.resignDesc'),
-        confirmLabel: t('game.resignConfirm'),
-        cancelLabel: t('nav.cancel'),
-        danger: true,
-      });
-      if (res === 'confirm') {
-        await lanSession.sendResign();
-        scheduleLanGameOver({
-          outcome: 'loss',
-          reasonCode: 'resign',
-          winner: opponentSide,
-        });
-      }
     }
   });
 
@@ -1446,6 +1383,7 @@ function renderLanGame(container, params) {
   return () => {
     mounted = false;
     clearGameOverTimer();
+    closeMenu?.();
     closeGameOver?.();
     board.destroy();
     if (getCurrentRoute() !== 'game') {
