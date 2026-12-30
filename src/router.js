@@ -4,14 +4,14 @@ import { App as CapApp } from '@capacitor/app';
 /**
  * Hash-based screen router using history.pushState / popstate.
  *
- * Routes: #/splash, #/menu, #/game, #/learn, #/about
+ * Routes: #/splash, #/menu, #/game, #/learn, #/tactics, #/multiplayer, #/about
  * - Android hardware/gesture Back navigates to previous screen.
  * - Splash is never navigable-back-to (replaced in history when leaving).
  * - Deep-linking to #/game without options redirects to #/menu.
  * - Supports a before-leave interceptor hook (used later by the Game screen).
  */
 
-const VALID_ROUTES = new Set(['splash', 'menu', 'game', 'learn', 'multiplayer', 'about']);
+const VALID_ROUTES = new Set(['splash', 'menu', 'game', 'learn', 'tactics', 'multiplayer', 'about']);
 
 let currentRoute = null;
 let currentParams = null;

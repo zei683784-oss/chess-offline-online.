@@ -15,6 +15,7 @@ import { renderSplash } from './screens/splash.js';
 import { renderMenu } from './screens/menu.js';
 import { renderGame } from './screens/game.js';
 import { renderLearn } from './screens/learn.js';
+import { renderTactics } from './screens/tactics.js';
 import { renderMultiplayer } from './screens/multiplayer.js';
 import { renderAbout } from './screens/about.js';
 import { applyBoardTheme } from './ui/board.js';
@@ -24,6 +25,7 @@ const SCREENS = {
   menu: renderMenu,
   game: renderGame,
   learn: renderLearn,
+  tactics: renderTactics,
   multiplayer: renderMultiplayer,
   about: renderAbout,
 };

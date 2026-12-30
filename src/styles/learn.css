@@ -1,5 +1,111 @@
 /* ============================================================
-   Learn & Tactics Home View
+   Menu Progress Row & Tactics Hub Styles
+   ============================================================ */
+.menu-card__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px var(--space-2);
+  min-inline-size: 0;
+}
+
+.menu-card__title-row .badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.tactics-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  margin-block-end: var(--space-3);
+}
+
+.tactics-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.tactics-streak-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+  min-inline-size: 7.5rem;
+}
+
+.tactics-streak-icon {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  color: var(--color-gold-300);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.tactics-streak-icon svg {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}
+
+.tactics-streak-body {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.tactics-streak-label {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.tactics-streak-value {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-gold-300);
+}
+
+.tactics-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-block-end: var(--space-5);
+}
+
+.tier-card--btn {
+  inline-size: 100%;
+  text-align: start;
+  cursor: pointer;
+  color: var(--color-text-primary);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.tier-card--btn:hover {
+  border-color: var(--color-border-strong);
+}
+
+.tier-card--btn:active {
+  transform: scale(0.985);
+}
+
+@media (orientation: portrait) {
+  .tactics-cat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tactics-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+   Learn Chess Home View
    ============================================================ */
 .learn-summary {
   display: flex;
@@ -56,7 +162,7 @@
   padding: var(--space-4);
   border-radius: var(--radius-xl);
   border: 1px solid var(--color-border-default);
-  background: linear-gradient(135deg, rgba(226, 189, 107, 0.12) 0%, rgba(23, 26, 33, 0.96) 65%);
+  background: linear-gradient(135deg, rgba(226, 189, 107, 0.1) 0%, rgba(38, 37, 34, 0.96) 65%);
 }
 
 .tier-card__header {

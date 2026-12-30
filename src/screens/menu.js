@@ -4,6 +4,8 @@ import { isSoundEnabled, toggleSound, playSfx, unlockAudio } from '../audio/sfx.
 import { navigate } from '../router.js';
 import { CHESS_EMBLEM_SVG } from './splash.js';
 import { SAVED_GAME_KEY } from './game.js';
+import { LEARN_LESSONS } from '../data/learnLessons.js';
+import { TACTICS_PUZZLES } from '../data/tacticsPuzzles.js';
 
 const AI_LEVELS = [
   { id: 'beginner', labelKey: 'level.beginner', subKey: 'level.beginnerSub' },
@@ -26,6 +28,7 @@ const ICONS = {
   gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1z"/></svg>`,
   ai: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M12 2v4"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/><path d="M9 15.5h6"/></svg>`,
   learn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6s3-2 10-2 10 2 10 2v12s-3-2-10-2-10 2-10 2V6z"/><path d="M12 4v12"/></svg>`,
+  tactics: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
   globe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>`,
   wifi: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>`,
   chevron: `<svg class="menu-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`,
@@ -67,6 +70,21 @@ export function renderMenu(container) {
   );
   const savedLevel = savedGame?.options?.level || 'casual';
   const savedMovesCount = Array.isArray(savedGame?.moves) ? savedGame.moves.length : 0;
+
+  // Read Learn & Tactics progress counts (including safe legacy migration for t3-* ids)
+  const rawLearn = secureStorage.get('learnProgress');
+  const legacyIds = Array.isArray(rawLearn?.completedIds) ? rawLearn.completedIds : [];
+  const learnSet = new Set(legacyIds);
+  const learnDone = LEARN_LESSONS.filter((l) => learnSet.has(l.id)).length;
+  const learnTotal = LEARN_LESSONS.length;
+
+  const rawTactics = secureStorage.get('tacticsProgress');
+  const tacticsSet = new Set([
+    ...(Array.isArray(rawTactics?.completedIds) ? rawTactics.completedIds : []),
+    ...legacyIds.filter((id) => TACTICS_PUZZLES.some((p) => p.id === id)),
+  ]);
+  const tacticsDone = TACTICS_PUZZLES.filter((p) => tacticsSet.has(p.id)).length;
+  const tacticsTotal = TACTICS_PUZZLES.length;
 
   let selectedLevel = secureStorage.get('lastLevel', 'casual');
   if (!AI_LEVELS.some((l) => l.id === selectedLevel)) selectedLevel = 'casual';
@@ -165,17 +183,23 @@ export function renderMenu(container) {
         <button type="button" class="menu-card" data-action="open-learn">
           <span class="menu-card__icon">${ICONS.learn}</span>
           <span class="menu-card__body">
-            <span class="menu-card__title">${t('menu.learn')}</span>
+            <span class="menu-card__title-row">
+              <span class="menu-card__title">${t('menu.learn')}</span>
+              <span class="badge badge--gold ltr">${learnDone}/${learnTotal}</span>
+            </span>
             <span class="menu-card__desc">${t('menu.learnDesc')}</span>
           </span>
           ${ICONS.chevron}
         </button>
 
-        <button type="button" class="menu-card" data-action="open-about">
-          <span class="menu-card__icon">${ICONS.gear}</span>
+        <button type="button" class="menu-card" data-action="open-tactics">
+          <span class="menu-card__icon">${ICONS.tactics}</span>
           <span class="menu-card__body">
-            <span class="menu-card__title">${t('about.title')}</span>
-            <span class="menu-card__desc">${t('about.boardTheme')} • ${t('about.language')}</span>
+            <span class="menu-card__title-row">
+              <span class="menu-card__title">${t('menu.tactics')}</span>
+              <span class="badge badge--gold ltr">${tacticsDone}/${tacticsTotal}</span>
+            </span>
+            <span class="menu-card__desc">${t('menu.tacticsDesc')}</span>
           </span>
           ${ICONS.chevron}
         </button>
@@ -294,6 +318,8 @@ export function renderMenu(container) {
       void navigate('about');
     } else if (action === 'open-learn') {
       void navigate('learn');
+    } else if (action === 'open-tactics') {
+      void navigate('tactics');
     } else if (action === 'open-multiplayer') {
       void navigate('multiplayer');
     } else if (action === 'resume-game') {

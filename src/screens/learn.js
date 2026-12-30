@@ -6,9 +6,14 @@ import { haptic } from '../audio/haptics.js';
 import { goBack, setBeforeLeave, getCurrentRoute } from '../router.js';
 import { createBoard } from '../ui/board.js';
 import { showPromotionDialog } from '../ui/modal.js';
-import { TIERS, LESSONS, getLessonsByTier, getLessonById } from '../data/lessons.js';
+import {
+  LEARN_SECTIONS,
+  LEARN_LESSONS,
+  getLessonsBySection,
+  getLearnLessonById,
+} from '../data/learnLessons.js';
 
-const PROGRESS_KEY = 'learnProgress';
+export const LEARN_PROGRESS_KEY = 'learnProgress';
 
 const ICONS = {
   back: `<svg class="back-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`,
@@ -20,11 +25,10 @@ const ICONS = {
   next: `<svg class="menu-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: currentColor;"><polyline points="9 18 15 12 9 6"/></svg>`,
 };
 
-// Keeps the currently open lesson across language re-renders inside #/learn
 let activeLessonId = null;
 
 function getCompletedSet() {
-  const saved = secureStorage.get(PROGRESS_KEY);
+  const saved = secureStorage.get(LEARN_PROGRESS_KEY);
   const ids = Array.isArray(saved?.completedIds) ? saved.completedIds : [];
   return new Set(ids);
 }
@@ -32,7 +36,7 @@ function getCompletedSet() {
 function markCompleted(lessonId) {
   const set = getCompletedSet();
   set.add(lessonId);
-  secureStorage.set(PROGRESS_KEY, { completedIds: Array.from(set) });
+  secureStorage.set(LEARN_PROGRESS_KEY, { completedIds: Array.from(set) });
   void secureStorage.flush();
 }
 
@@ -62,7 +66,7 @@ function findKingSquare(chess, color) {
 }
 
 /**
- * Render the Learn & Tactics screen (Home catalog + interactive Lesson/Puzzle player).
+ * Dedicated Learn Chess screen (rules, piece movement, special rules & basics).
  * @param {HTMLElement} container
  */
 export function renderLearn(container) {
@@ -91,8 +95,8 @@ export function renderLearn(container) {
     setBeforeLeave(null);
 
     const completed = getCompletedSet();
-    const totalCount = LESSONS.length;
-    const totalDone = LESSONS.filter((l) => completed.has(l.id)).length;
+    const totalCount = LEARN_LESSONS.length;
+    const totalDone = LEARN_LESSONS.filter((l) => completed.has(l.id)).length;
     const overallPct = totalCount > 0 ? Math.round((totalDone / totalCount) * 100) : 0;
 
     const screen = document.createElement('section');
@@ -102,21 +106,11 @@ export function renderLearn(container) {
     screen.innerHTML = `
       <div class="screen__inner">
         <header class="topbar">
-          <button
-            type="button"
-            class="icon-btn"
-            data-action="back"
-            aria-label="${t('nav.back')}"
-          >
+          <button type="button" class="icon-btn" data-action="back" aria-label="${t('nav.back')}">
             ${ICONS.back}
           </button>
           <h1 class="topbar__title">${t('learn.title')}</h1>
-          <button
-            type="button"
-            class="icon-btn"
-            data-action="toggle-lang"
-            aria-label="${t('action.langSwitchAria')}"
-          >
+          <button type="button" class="icon-btn" data-action="toggle-lang" aria-label="${t('action.langSwitchAria')}">
             ${t('action.langSwitch')}
           </button>
         </header>
@@ -132,28 +126,28 @@ export function renderLearn(container) {
         </div>
 
         <div class="learn-tiers">
-          ${TIERS.map((tier) => {
-            const tierLessons = getLessonsByTier(tier.id);
-            const tierDone = tierLessons.filter((l) => completed.has(l.id)).length;
-            const pct = tierLessons.length > 0 ? Math.round((tierDone / tierLessons.length) * 100) : 0;
+          ${LEARN_SECTIONS.map((sec) => {
+            const items = getLessonsBySection(sec.id);
+            const doneCount = items.filter((l) => completed.has(l.id)).length;
+            const pct = items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0;
             return `
-              <section class="tier-section" aria-labelledby="tier-head-${tier.id}">
+              <section class="tier-section" aria-labelledby="learn-sec-${sec.id}">
                 <div class="tier-card">
                   <div class="tier-card__header">
-                    <h2 id="tier-head-${tier.id}" class="tier-card__title">${t(tier.titleKey)}</h2>
+                    <h2 id="learn-sec-${sec.id}" class="tier-card__title">${t(sec.titleKey)}</h2>
                     <span class="badge badge--gold ltr">${t('learn.tierProgress', {
-                      done: tierDone,
-                      total: tierLessons.length,
+                      done: doneCount,
+                      total: items.length,
                     })}</span>
                   </div>
-                  <p class="tier-card__desc">${t(tier.descKey)}</p>
+                  <p class="tier-card__desc">${t(sec.descKey)}</p>
                   <div class="learn-progress-track" aria-hidden="true">
                     <div class="learn-progress-fill" style="inline-size: ${pct}%;"></div>
                   </div>
                 </div>
 
                 <div class="lesson-list">
-                  ${tierLessons
+                  ${items
                     .map((item) => {
                       const done = completed.has(item.id);
                       return `
@@ -205,7 +199,7 @@ export function renderLearn(container) {
   }
 
   function renderLesson(lessonId) {
-    const lesson = getLessonById(lessonId);
+    const lesson = getLearnLessonById(lessonId);
     if (!lesson) {
       renderHome();
       return;
@@ -214,20 +208,19 @@ export function renderLearn(container) {
     destroyActiveBoard();
     activeLessonId = lesson.id;
 
-    // Intercept hardware/browser Back inside a lesson to return to Learn home first
     setBeforeLeave(({ to }) => {
       if (to === 'learn') return true;
       renderHome();
       return false;
     });
 
-    const lessonIndex = LESSONS.findIndex((l) => l.id === lesson.id);
-    const nextLesson = lessonIndex >= 0 && lessonIndex + 1 < LESSONS.length ? LESSONS[lessonIndex + 1] : null;
+    const lessonIndex = LEARN_LESSONS.findIndex((l) => l.id === lesson.id);
+    const nextLesson = lessonIndex >= 0 && lessonIndex + 1 < LEARN_LESSONS.length ? LEARN_LESSONS[lessonIndex + 1] : null;
     const totalPlayerSteps = Math.ceil(lesson.solution.length / 2);
 
     const chess = new Chess(lesson.fen);
-    let stepIndex = 0; // Index into lesson.solution (even = player move, odd = scripted opponent reply)
-    let hintLevel = 0; // 0 = none, 1 = piece square, 2 = piece + target square
+    let stepIndex = 0;
+    let hintLevel = 0;
     let solved = false;
     let awaitingReply = false;
     let lastMove = null;
@@ -242,12 +235,7 @@ export function renderLearn(container) {
     screen.innerHTML = `
       <div class="learn-player__inner">
         <header class="topbar game-topbar">
-          <button
-            type="button"
-            class="icon-btn"
-            data-action="back-home"
-            aria-label="${t('nav.back')}"
-          >
+          <button type="button" class="icon-btn" data-action="back-home" aria-label="${t('nav.back')}">
             ${ICONS.back}
           </button>
           <div class="game-topbar__center">
@@ -255,12 +243,7 @@ export function renderLearn(container) {
             <span class="badge badge--gold">${t(`learn.type.${lesson.type}`)}</span>
           </div>
           <div class="topbar__group">
-            <button
-              type="button"
-              class="icon-btn"
-              data-action="toggle-lang"
-              aria-label="${t('action.langSwitchAria')}"
-            >
+            <button type="button" class="icon-btn" data-action="toggle-lang" aria-label="${t('action.langSwitchAria')}">
               ${t('action.langSwitch')}
             </button>
             <button
@@ -289,7 +272,7 @@ export function renderLearn(container) {
         <div class="learn-feedback" data-el="feedback" role="status" aria-live="polite" hidden></div>
 
         <div class="learn-explain" data-el="explain" hidden>
-          <div class="learn-explain__title">${t('learn.solved')}</div>
+          <div class="learn-explain__title">${t('learn.completedBadge')}</div>
           <p>${t(lesson.explanationKey)}</p>
         </div>
 
@@ -325,7 +308,7 @@ export function renderLearn(container) {
     function buildBoardHighlights() {
       const squares = { ...flashSquares };
       if (!solved && !awaitingReply) {
-        if (lesson.tier === 1 && lesson.highlightPiece && hintLevel === 0) {
+        if (lesson.section === 1 && lesson.highlightPiece && hintLevel === 0) {
           squares[lesson.highlightPiece] = 'gold';
         }
         const expectedUci = lesson.solution[stepIndex];
@@ -358,16 +341,29 @@ export function renderLearn(container) {
     }
 
     function updateHeaderAndPrompt() {
-      turnBadge.textContent = chess.turn() === 'w' ? t('learn.whiteToMove') : t('learn.blackToMove');
-      const playerStepNum = Math.min(totalPlayerSteps, Math.floor(stepIndex / 2) + 1);
-      if (totalPlayerSteps > 1 && !solved) {
-        stepBadge.hidden = false;
-        stepBadge.textContent = t('learn.stepLabel', { current: playerStepNum, total: totalPlayerSteps });
-      } else {
+      // UI Bug Fix: never show "Black's turn" after a lesson step or lesson is solved!
+      if (solved) {
+        turnBadge.textContent = t('learn.completedBadge');
+        turnBadge.className = 'badge badge--success';
         stepBadge.hidden = true;
+      } else if (awaitingReply) {
+        turnBadge.textContent = t('learn.replying');
+        turnBadge.className = 'badge';
+        stepBadge.hidden = true;
+      } else {
+        turnBadge.textContent = chess.turn() === 'w' ? t('learn.whiteToMove') : t('learn.blackToMove');
+        turnBadge.className = 'badge badge--gold';
+        const playerStepNum = Math.min(totalPlayerSteps, Math.floor(stepIndex / 2) + 1);
+        if (totalPlayerSteps > 1) {
+          stepBadge.hidden = false;
+          stepBadge.textContent = t('learn.stepLabel', { current: playerStepNum, total: totalPlayerSteps });
+        } else {
+          stepBadge.hidden = true;
+        }
       }
 
-      if (Array.isArray(lesson.stepKeys) && lesson.stepKeys.length > 0) {
+      const playerStepNum = Math.min(totalPlayerSteps, Math.floor(stepIndex / 2) + 1);
+      if (Array.isArray(lesson.stepKeys) && lesson.stepKeys.length > 0 && !solved) {
         const key = lesson.stepKeys[Math.min(playerStepNum - 1, lesson.stepKeys.length - 1)];
         promptText.textContent = t(key);
       } else {
@@ -423,8 +419,8 @@ export function renderLearn(container) {
       const uciAttempt = toUci(moveObj);
       const expectedUci = lesson.solution[stepIndex];
 
-      // Tier 1: any legal move with the lesson piece completes it
-      if (lesson.allowAnyLegalTarget) {
+      // Section 1 movement or Escaping Check: any legal move completes the lesson
+      if (lesson.allowAnyLegalTarget || lesson.acceptAnyEscape) {
         const res = chess.move(moveObj);
         if (!res) return;
         lastMove = { from: res.from, to: res.to };
@@ -439,7 +435,7 @@ export function renderLearn(container) {
         return;
       }
 
-      // Mate in 1: accept exact move OR any alternative legal checkmate
+      // Basic Checkmate: accept any immediate legal checkmate
       let acceptedAsAltMate = false;
       if (lesson.acceptAnyMate && uciAttempt !== expectedUci) {
         const test = new Chess(chess.fen());
@@ -457,7 +453,6 @@ export function renderLearn(container) {
         return;
       }
 
-      // Correct move!
       const applied = chess.move(moveObj);
       if (!applied) return;
 
@@ -514,7 +509,7 @@ export function renderLearn(container) {
       interactive: true,
       highlights: buildBoardHighlights(),
       allowPiece:
-        lesson.tier === 1 && lesson.highlightPiece
+        lesson.section === 1 && lesson.highlightPiece
           ? (sq) => sq === lesson.highlightPiece
           : null,
       onPromotionRequest: ({ color, choices }) => showPromotionDialog(color, choices),
@@ -559,7 +554,7 @@ export function renderLearn(container) {
     });
   }
 
-  if (activeLessonId && getLessonById(activeLessonId)) {
+  if (activeLessonId && getLearnLessonById(activeLessonId)) {
     renderLesson(activeLessonId);
   } else {
     renderHome();

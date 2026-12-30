@@ -219,8 +219,8 @@
    ============================================================ */
 .menu-shell {
   display: grid;
-  grid-template-columns: minmax(15rem, 0.78fr) minmax(20rem, 1.22fr);
-  gap: var(--space-5);
+  grid-template-columns: minmax(13.5rem, 0.62fr) minmax(24rem, 1.38fr);
+  gap: var(--space-4);
   align-items: center;
   min-block-size: calc(100dvh - max(var(--space-3), var(--safe-top)) - max(var(--space-4), var(--safe-bottom)));
 }
@@ -230,7 +230,7 @@
   flex-direction: column;
   justify-content: space-between;
   block-size: 100%;
-  padding: var(--space-4);
+  padding: var(--space-3);
   border-radius: var(--radius-xl);
   background-color: var(--color-bg-base);
   border: 1px solid var(--color-border-subtle);
@@ -246,13 +246,13 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding-block: var(--space-3);
+  padding-block: var(--space-2);
   text-align: center;
 }
 
 .menu__emblem {
-  inline-size: 4.25rem;
-  block-size: 4.25rem;
+  inline-size: 3.75rem;
+  block-size: 3.75rem;
   filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
 }
 
@@ -283,7 +283,7 @@
 .menu-shell__main {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-2);
   align-content: center;
 }
 
@@ -297,7 +297,31 @@
 }
 
 .menu-shell__main .menu-card {
-  min-block-size: 5.5rem;
+  min-block-size: 4.5rem;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  gap: var(--space-2);
+}
+
+.menu-shell__main .menu__resume-slot .menu-card {
+  min-block-size: 3.75rem;
+}
+
+.menu-shell__main .menu-card__icon {
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+}
+
+.menu-shell__main .menu-card__title {
+  font-size: var(--font-size-base);
+  line-height: 1.2;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.menu-shell__main .menu-card__desc {
+  font-size: var(--font-size-xs);
+  line-height: 1.25;
 }
 
 /* Web portrait fallback for Main Menu */
