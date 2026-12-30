@@ -8,7 +8,9 @@ import './styles/multiplayer.css';
 
 import { secureStorage } from './security/crypto.js';
 import { initLanguage, onLanguageChange } from './i18n/translations.js';
-import { initSfx, playSfx, unlockAudio } from './audio/sfx.js';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { initSfx, playSfx, unlockAudio, bindAudioLifecycle } from './audio/sfx.js';
 import { initHaptics, hapticTap } from './audio/haptics.js';
 import { initRouter, onRouteChange, rerenderCurrentRoute } from './router.js';
 import { renderSplash } from './screens/splash.js';
@@ -60,11 +62,14 @@ function mountScreen(appRoot, route, params) {
 }
 
 function attachGlobalFeedback() {
-  const unlockOnce = () => {
-    unlockAudio();
-  };
-  document.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
-  document.addEventListener('keydown', unlockOnce, { once: true, passive: true });
+  bindAudioLifecycle({
+    addResumeListener(cb) {
+      if (!Capacitor.isNativePlatform()) return null;
+      return CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) cb();
+      }).then((handle) => () => handle?.remove?.());
+    },
+  });
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button');

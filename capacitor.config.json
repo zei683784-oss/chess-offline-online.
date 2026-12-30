@@ -2,9 +2,9 @@
   "appId": "com.zeinali.chess",
   "appName": "ALZEIN Chess",
   "webDir": "dist",
-  "backgroundColor": "#0b0c0f",
+  "backgroundColor": "#1e1e1c",
   "android": {
-    "backgroundColor": "#0b0c0f",
+    "backgroundColor": "#1e1e1c",
     "allowMixedContent": false
   },
   "server": {

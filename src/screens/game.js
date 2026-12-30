@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
-import { t, toggleLanguage } from '../i18n/translations.js';
+import { t, getLanguage, toggleLanguage } from '../i18n/translations.js';
 import { secureStorage } from '../security/crypto.js';
-import { isSoundEnabled, toggleSound, playSfx, unlockAudio } from '../audio/sfx.js';
+import { isSoundEnabled, toggleSound, playSfx, unlockAudio, getAudioState } from '../audio/sfx.js';
 import { haptic } from '../audio/haptics.js';
 import { navigate, setBeforeLeave, getCurrentRoute } from '../router.js';
 import { createBoard, getPieceSvg } from '../ui/board.js';
@@ -13,7 +13,9 @@ import { recordFinishedGame, extractMovesUci } from '../data/recentGames.js';
 export const SAVED_GAME_KEY = 'savedGame';
 const LAST_LEVEL_KEY = 'lastLevel';
 const LAST_SIDE_KEY = 'lastSide';
+const BOARD_SIDE_KEY = 'boardSide';
 const MIN_THINK_MS = 350;
+const GAME_OVER_DELAY_MS = 500;
 
 const PIECE_MAT_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const START_COUNTS = { p: 8, n: 2, b: 2, r: 2, q: 1 };
@@ -26,12 +28,19 @@ const ICONS = {
   undo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
   restart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>`,
   resign: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
-  history: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
   draw: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="9" x2="19" y2="9"/><line x1="5" y1="15" x2="19" y2="15"/></svg>`,
 };
 
 // Preserved across same-route language re-renders so toggling AR/EN never resets a match
 let activeSession = null;
+
+function getBoardSidePref() {
+  return secureStorage.get(BOARD_SIDE_KEY, 'left') === 'right' ? 'right' : 'left';
+}
+
+function getPanelDir() {
+  return getLanguage() === 'ar' ? 'rtl' : 'ltr';
+}
 
 function resolveSide(sideChoice) {
   if (sideChoice === 'white' || sideChoice === 'w') return 'w';
@@ -92,11 +101,109 @@ function computeCapturedAndMaterial(chess) {
 function buildHighlights(chess) {
   const hist = chess.history({ verbose: true });
   const last = hist.length > 0 ? hist[hist.length - 1] : null;
-  const checkSquare = chess.inCheck() ? findKingSquare(chess, chess.turn()) : null;
+  const kingInDanger = chess.inCheck() ? findKingSquare(chess, chess.turn()) : null;
+  const isMate = chess.isCheckmate();
   return {
     lastMove: last ? { from: last.from, to: last.to } : null,
-    checkSquare,
+    checkSquare: isMate ? null : kingInDanger,
+    checkmateSquare: isMate ? kingInDanger : null,
   };
+}
+
+function resolveEndCopy({ outcome, reasonCode, winner }) {
+  const normOutcome = outcome === 'win' || outcome === 'loss' ? outcome : 'draw';
+  const headline =
+    normOutcome === 'win'
+      ? t('game.youWin')
+      : normOutcome === 'loss'
+        ? t('game.youLose')
+        : t('game.draw');
+
+  let reason;
+  switch (reasonCode) {
+    case 'checkmate':
+      reason = t('game.checkmate');
+      break;
+    case 'resign':
+      reason = normOutcome === 'win' ? t('lan.opponentResigned') : t('game.resigned');
+      break;
+    case 'insufficient':
+      reason = t('game.insufficient');
+      break;
+    case 'threefold':
+      reason = t('game.threefold');
+      break;
+    case 'fiftyMove':
+      reason = t('game.fiftyMove');
+      break;
+    case 'drawAgreed':
+      reason = t('lan.drawAgreed');
+      break;
+    case 'stalemate':
+    default:
+      reason = t('game.stalemate');
+      break;
+  }
+
+  const subtext =
+    normOutcome === 'draw'
+      ? t('game.overTitle')
+      : winner === 'w'
+        ? t('game.whiteWon')
+        : t('game.blackWon');
+
+  return {
+    outcome: normOutcome,
+    reasonCode: reasonCode || 'stalemate',
+    winner: winner || null,
+    headline,
+    reason,
+    subtext,
+  };
+}
+
+function detectBoardEndMeta(chess, localSide) {
+  if (!chess.isGameOver()) return null;
+  if (chess.isCheckmate()) {
+    const loser = chess.turn();
+    const winner = loser === 'w' ? 'b' : 'w';
+    const outcome = winner === localSide ? 'win' : 'loss';
+    return { outcome, reasonCode: 'checkmate', winner };
+  }
+  if (chess.isInsufficientMaterial()) {
+    return { outcome: 'draw', reasonCode: 'insufficient', winner: null };
+  }
+  if (chess.isThreefoldRepetition()) {
+    return { outcome: 'draw', reasonCode: 'threefold', winner: null };
+  }
+  if (chess.isStalemate()) {
+    return { outcome: 'draw', reasonCode: 'stalemate', winner: null };
+  }
+  return { outcome: 'draw', reasonCode: 'fiftyMove', winner: null };
+}
+
+function playEndFeedback(outcome) {
+  const sfxName = outcome === 'win' ? 'win' : outcome === 'loss' ? 'lose' : 'draw';
+  playSfx(sfxName);
+  haptic(sfxName);
+}
+
+function playMoveAudioAndHaptic(chess, moveResult) {
+  // Always let the last move/capture sound play, layering checkmate sting on mate
+  if (moveResult?.captured) {
+    playSfx('capture');
+    haptic('capture');
+  } else {
+    playSfx('move');
+    haptic('light');
+  }
+  if (chess.isCheckmate()) {
+    playSfx('checkmate');
+    haptic('checkmate');
+  } else if (chess.inCheck()) {
+    playSfx('check');
+    haptic('check');
+  }
 }
 
 function loadChessFromSaved(saved) {
@@ -148,16 +255,14 @@ function saveCurrentGame(session) {
 /**
  * Full Game Screen against the offline minimax AI (running in a Web Worker).
  * @param {HTMLElement} container
- * @param {{ mode?: string, level?: string | number, side?: string, resume?: boolean } | null} params
+ * @param {{ mode?: string, level?: string | number, side?: string, resume?: boolean, session?: object, transport?: object } | null} params
  */
 export function renderGame(container, params) {
-  let session;
-  let preserveHistoryOpen = false;
+  if (params?.mode === 'lan' && params?.session && params?.transport) {
+    return renderLanGame(container, params);
+  }
 
-  const isLandscape =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(orientation: landscape)').matches;
+  let session;
 
   if (params?.resume) {
     const saved = getSavedGame();
@@ -173,21 +278,25 @@ export function renderGame(container, params) {
         playerSide: saved.side === 'b' ? 'b' : 'w',
         startedAt: saved.startedAt || Date.now(),
         gameOver: false,
-        gameOverInfo: null,
+        gameOverMeta: null,
+        gameOverShown: false,
         aiThinking: false,
-        historyOpen: isLandscape,
       };
-      preserveHistoryOpen = session.historyOpen;
     }
   } else if (activeSession && params?.__sameSession) {
     session = activeSession;
-    preserveHistoryOpen = Boolean(session.historyOpen);
   }
 
-  if (!session && activeSession && !params?.restart && !params?.resume && params?.level === activeSession.options.level && params?.side === activeSession.options.selectedSide) {
+  if (
+    !session &&
+    activeSession &&
+    !params?.restart &&
+    !params?.resume &&
+    params?.level === activeSession.options.level &&
+    params?.side === activeSession.options.selectedSide
+  ) {
     // Same-route language toggle re-render preserves live game state
     session = activeSession;
-    preserveHistoryOpen = Boolean(session.historyOpen);
   }
 
   if (!session) {
@@ -208,21 +317,23 @@ export function renderGame(container, params) {
       playerSide: resolvedSide,
       startedAt: Date.now(),
       gameOver: false,
-      gameOverInfo: null,
+      gameOverMeta: null,
+      gameOverShown: false,
       aiThinking: false,
-      historyOpen: isLandscape,
     };
-    preserveHistoryOpen = session.historyOpen;
   }
 
   activeSession = session;
   const aiSide = session.playerSide === 'w' ? 'b' : 'w';
   const levelConfig = resolveLevelConfig(session.options.level);
+  const boardSide = getBoardSidePref();
+  const panelDir = getPanelDir();
 
   let worker = null;
   let aiRequestId = 0;
   let aiDelayTimer = null;
   let aiTimeoutTimer = null;
+  let gameOverTimer = null;
   let closeGameOver = null;
   let mounted = true;
   let confirmingLeave = false;
@@ -236,79 +347,80 @@ export function renderGame(container, params) {
   const bottomPlayerColor = session.playerSide;
 
   screen.innerHTML = `
-    <div class="game-screen__inner">
-      <header class="topbar game-topbar">
-        <button
-          type="button"
-          class="icon-btn"
-          data-action="back"
-          aria-label="${t('nav.back')}"
-        >
-          ${ICONS.back}
-        </button>
-        <div class="game-topbar__center">
-          <h1 class="game-topbar__title">${t('game.title')}</h1>
-          <span class="badge badge--gold">${t(`level.${levelConfig.id}`)}</span>
-        </div>
-        <div class="topbar__group">
+    <div class="game-screen__inner" data-board-side="${boardSide}" dir="ltr">
+      <div class="game-playfield" data-el="playfield"></div>
+
+      <div class="game-panel" dir="${panelDir}">
+        <header class="topbar game-topbar">
           <button
             type="button"
             class="icon-btn"
-            data-action="toggle-lang"
-            aria-label="${t('action.langSwitchAria')}"
+            data-action="back"
+            aria-label="${t('nav.back')}"
           >
-            ${t('action.langSwitch')}
+            ${ICONS.back}
           </button>
-          <button
-            type="button"
-            class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
-            data-action="toggle-sound"
-            data-no-click-sfx="true"
-            aria-pressed="${soundOn}"
-            aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
-          >
-            ${soundOn ? ICONS.soundOn : ICONS.soundOff}
+          <div class="game-topbar__center">
+            <h1 class="game-topbar__title">${t('game.title')}</h1>
+            <span class="badge badge--gold">${t(`level.${levelConfig.id}`)}</span>
+          </div>
+          <div class="topbar__group">
+            <button
+              type="button"
+              class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
+              data-action="toggle-sound"
+              data-no-click-sfx="true"
+              aria-pressed="${soundOn}"
+              aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
+            >
+              ${soundOn ? ICONS.soundOn : ICONS.soundOff}
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              data-action="toggle-lang"
+              aria-label="${t('action.langSwitchAria')}"
+            >
+              ${t('action.langSwitch')}
+            </button>
+          </div>
+        </header>
+
+        <div class="player-bar" data-bar="top">
+          <div class="player-bar__meta">
+            <span class="player-bar__dot player-bar__dot--${topPlayerColor}" aria-hidden="true"></span>
+            <span class="player-bar__name">${t('game.ai', { level: t(`level.${levelConfig.id}`) })}</span>
+            <span class="player-bar__thinking thinking-dots" data-el="opponent-thinking" hidden aria-hidden="true"><span></span><span></span><span></span></span>
+          </div>
+          <div class="player-bar__captured" data-captured="${topPlayerColor}"></div>
+        </div>
+
+        <div class="game-status" data-el="status" role="status" aria-live="polite"></div>
+
+        <div class="game-history-slot" data-el="history-slot" style="display: contents;"></div>
+
+        <div class="player-bar" data-bar="bottom">
+          <div class="player-bar__meta">
+            <span class="player-bar__dot player-bar__dot--${bottomPlayerColor}" aria-hidden="true"></span>
+            <span class="player-bar__name">${t('game.you')}</span>
+          </div>
+          <div class="player-bar__captured" data-captured="${bottomPlayerColor}"></div>
+        </div>
+
+        <div class="game-controls" role="toolbar" aria-label="${t('game.title')}">
+          <button type="button" class="ctrl-btn" data-action="undo" aria-label="${t('game.undo')}">
+            ${ICONS.undo}
+            <span class="ctrl-btn__label">${t('game.undo')}</span>
+          </button>
+          <button type="button" class="ctrl-btn" data-action="restart" aria-label="${t('game.restart')}">
+            ${ICONS.restart}
+            <span class="ctrl-btn__label">${t('game.restart')}</span>
+          </button>
+          <button type="button" class="ctrl-btn" data-action="resign" aria-label="${t('game.resign')}">
+            ${ICONS.resign}
+            <span class="ctrl-btn__label">${t('game.resign')}</span>
           </button>
         </div>
-      </header>
-
-      <div class="game-status" data-el="status" role="status" aria-live="polite"></div>
-
-      <div class="player-bar" data-bar="top">
-        <div class="player-bar__meta">
-          <span class="player-bar__dot player-bar__dot--${topPlayerColor}" aria-hidden="true"></span>
-          <span class="player-bar__name">${t('game.ai', { level: t(`level.${levelConfig.id}`) })}</span>
-        </div>
-        <div class="player-bar__captured" data-captured="${topPlayerColor}"></div>
-      </div>
-
-      <div class="game-playfield" data-el="playfield"></div>
-
-      <div class="player-bar" data-bar="bottom">
-        <div class="player-bar__meta">
-          <span class="player-bar__dot player-bar__dot--${bottomPlayerColor}" aria-hidden="true"></span>
-          <span class="player-bar__name">${t('game.you')}</span>
-        </div>
-        <div class="player-bar__captured" data-captured="${bottomPlayerColor}"></div>
-      </div>
-
-      <div class="game-controls" role="toolbar" aria-label="${t('game.title')}">
-        <button type="button" class="ctrl-btn" data-action="undo">
-          ${ICONS.undo}
-          <span>${t('game.undo')}</span>
-        </button>
-        <button type="button" class="ctrl-btn" data-action="restart">
-          ${ICONS.restart}
-          <span>${t('game.restart')}</span>
-        </button>
-        <button type="button" class="ctrl-btn" data-action="resign">
-          ${ICONS.resign}
-          <span>${t('game.resign')}</span>
-        </button>
-        <button type="button" class="ctrl-btn" data-action="history" aria-pressed="${preserveHistoryOpen}">
-          ${ICONS.history}
-          <span>${t('game.history')}</span>
-        </button>
       </div>
     </div>
   `;
@@ -317,21 +429,13 @@ export function renderGame(container, params) {
 
   const playfield = screen.querySelector('[data-el="playfield"]');
   const statusEl = screen.querySelector('[data-el="status"]');
+  const opponentThinkingEl = screen.querySelector('[data-el="opponent-thinking"]');
   const undoBtn = screen.querySelector('[data-action="undo"]');
   const resignBtn = screen.querySelector('[data-action="resign"]');
-  const historyBtn = screen.querySelector('[data-action="history"]');
-  const innerEl = screen.querySelector('.game-screen__inner');
+  const historySlot = screen.querySelector('[data-el="history-slot"]');
 
-  const historyPanel = createHistoryPanel({
-    onToggle(open) {
-      session.historyOpen = open;
-      historyBtn.setAttribute('aria-pressed', String(open));
-    },
-  });
-  innerEl.appendChild(historyPanel.el);
-  if (preserveHistoryOpen) {
-    historyPanel.open();
-  }
+  const historyPanel = createHistoryPanel();
+  historySlot.replaceWith(historyPanel.el);
 
   const board = createBoard({
     fen: session.chess.fen(),
@@ -343,6 +447,11 @@ export function renderGame(container, params) {
     onMove: (moveObj) => handlePlayerMove(moveObj),
   });
   playfield.appendChild(board.el);
+
+  function clearGameOverTimer() {
+    globalThis.clearTimeout(gameOverTimer);
+    gameOverTimer = null;
+  }
 
   function createWorker() {
     terminateWorker();
@@ -395,9 +504,13 @@ export function renderGame(container, params) {
     const isPlayerTurn = chess.turn() === session.playerSide;
 
     statusEl.className = 'game-status';
+    if (opponentThinkingEl) {
+      opponentThinkingEl.hidden = !session.aiThinking || session.gameOver;
+    }
 
-    if (session.gameOver && session.gameOverInfo) {
-      statusEl.textContent = session.gameOverInfo.headline;
+    if (session.gameOver && session.gameOverMeta) {
+      const copy = resolveEndCopy(session.gameOverMeta);
+      statusEl.textContent = `${copy.headline} • ${copy.reason}`;
       statusEl.classList.add('game-status--turn');
     } else if (session.aiThinking) {
       statusEl.classList.add('game-status--thinking');
@@ -413,32 +526,15 @@ export function renderGame(container, params) {
       statusEl.textContent = isPlayerTurn ? t('game.yourTurn') : t('game.aiThinking');
     }
 
-    const canUndo = !session.aiThinking && !session.gameOver && session.chess.history().length >= (session.playerSide === 'b' ? 2 : 1);
+    const canUndo =
+      !session.aiThinking &&
+      !session.gameOver &&
+      session.chess.history().length >= (session.playerSide === 'b' ? 2 : 1);
     undoBtn.disabled = !canUndo;
     resignBtn.disabled = session.gameOver;
     board.setInteractive(!session.gameOver && !session.aiThinking && isPlayerTurn);
     historyPanel.setMoves(chess.history());
     updateCapturedStrips();
-  }
-
-  function playMoveFeedback(moveResult) {
-    if (session.chess.isGameOver()) {
-      playSfx('gameOver');
-      haptic('check');
-      return;
-    }
-    if (session.chess.inCheck()) {
-      playSfx('check');
-      haptic('check');
-      return;
-    }
-    if (moveResult.captured) {
-      playSfx('capture');
-      haptic('capture');
-      return;
-    }
-    playSfx('move');
-    haptic('light');
   }
 
   function ensureAiGameRecorded(outcome, reasonCode) {
@@ -456,12 +552,19 @@ export function renderGame(container, params) {
     return rec.id;
   }
 
-  function openGameOverModal(info, reasonCode) {
-    const gameId = ensureAiGameRecorded(info.outcome, reasonCode || info.reasonCode || 'other');
-    session.gameOverInfo = { ...info, reasonCode: reasonCode || info.reasonCode || 'other' };
+  function openGameOverModal(meta, { celebrate = true } = {}) {
+    const copy = resolveEndCopy(meta);
+    const gameId = ensureAiGameRecorded(copy.outcome, copy.reasonCode);
+    session.gameOverMeta = {
+      outcome: copy.outcome,
+      reasonCode: copy.reasonCode,
+      winner: copy.winner,
+    };
+    session.gameOverShown = true;
     closeGameOver?.();
     closeGameOver = showGameOverDialog({
-      ...info,
+      ...copy,
+      celebrate,
       onReview: () => {
         activeSession = null;
         void navigate('review', { id: gameId }, { replace: true, skipGuard: true });
@@ -474,50 +577,27 @@ export function renderGame(container, params) {
     });
   }
 
-  function evaluateGameOver() {
-    const chess = session.chess;
-    if (!chess.isGameOver()) return false;
-
+  function scheduleGameOver(meta, { delayMs = GAME_OVER_DELAY_MS } = {}) {
     session.gameOver = true;
     session.aiThinking = false;
+    session.gameOverMeta = meta;
+    session.gameOverShown = false;
     clearSavedGame();
-
-    let info;
-    let reasonCode = 'draw';
-    if (chess.isCheckmate()) {
-      reasonCode = 'checkmate';
-      const loser = chess.turn();
-      const winner = loser === 'w' ? 'b' : 'w';
-      const playerWon = winner === session.playerSide;
-      info = {
-        headline: playerWon ? t('game.youWin') : t('game.youLose'),
-        reason: t('game.checkmate'),
-        subtext: winner === 'w' ? t('game.whiteWon') : t('game.blackWon'),
-        outcome: playerWon ? 'win' : 'loss',
-      };
-    } else {
-      let reason = t('game.stalemate');
-      reasonCode = 'stalemate';
-      if (chess.isInsufficientMaterial()) {
-        reason = t('game.insufficient');
-        reasonCode = 'insufficient';
-      } else if (chess.isThreefoldRepetition()) {
-        reason = t('game.threefold');
-        reasonCode = 'threefold';
-      } else if (chess.isDraw()) {
-        reason = t('game.fiftyMove');
-        reasonCode = 'fiftyMove';
-      }
-      info = {
-        headline: t('game.draw'),
-        reason,
-        subtext: t('game.overTitle'),
-        outcome: 'draw',
-      };
-    }
-
     updateStatusAndControls();
-    openGameOverModal(info, reasonCode);
+
+    clearGameOverTimer();
+    gameOverTimer = globalThis.setTimeout(() => {
+      gameOverTimer = null;
+      if (!mounted || !session.gameOver) return;
+      playEndFeedback(meta.outcome);
+      openGameOverModal(meta, { celebrate: true });
+    }, delayMs);
+  }
+
+  function evaluateGameOver() {
+    const meta = detectBoardEndMeta(session.chess, session.playerSide);
+    if (!meta) return false;
+    scheduleGameOver(meta);
     return true;
   }
 
@@ -530,7 +610,7 @@ export function renderGame(container, params) {
       animateMove: { from: result.from, to: result.to },
     });
 
-    playMoveFeedback(result);
+    playMoveAudioAndHaptic(session.chess, result);
 
     if (!evaluateGameOver()) {
       saveCurrentGame(session);
@@ -565,7 +645,6 @@ export function renderGame(container, params) {
 
     const applied = applyMoveAndUpdate(move);
     if (!applied) {
-      // Fallback if worker returned an invalid move
       const fallback = pickRandomLegalMove(session.chess.fen());
       if (fallback) applyMoveAndUpdate(fallback);
     }
@@ -582,7 +661,7 @@ export function renderGame(container, params) {
   function handleWorkerMessage(event) {
     const data = event.data;
     if (!data || data.id !== aiRequestId || !mounted || !session.aiThinking) {
-      return; // Ignore stale replies after undo / restart / leaving
+      return;
     }
     const elapsed = Date.now() - aiRequestStart;
     const waitMs = Math.max(0, MIN_THINK_MS - elapsed);
@@ -628,7 +707,6 @@ export function renderGame(container, params) {
         level: levelConfig.id,
       });
     } else {
-      // No Worker support fallback
       aiDelayTimer = globalThis.setTimeout(() => {
         applyFallbackAiMove(currentReqId);
       }, MIN_THINK_MS);
@@ -640,10 +718,8 @@ export function renderGame(container, params) {
     const historyLen = session.chess.history().length;
     if (historyLen === 0) return;
 
-    // Invalidate any pending AI reply immediately
     aiRequestId += 1;
 
-    // Undo player's move AND AI reply when possible
     if (session.chess.turn() === session.playerSide && historyLen >= 2) {
       session.chess.undo();
       session.chess.undo();
@@ -663,26 +739,24 @@ export function renderGame(container, params) {
   }
 
   function startFreshMatch() {
+    clearGameOverTimer();
     closeGameOver?.();
     closeGameOver = null;
     clearSavedGame();
     aiRequestId += 1;
     createWorker();
 
-    session.chess = new Chess();
-    session.playerSide = resolveSide(session.options.selectedSide);
-    session.startedAt = Date.now();
-    session.gameOver = false;
-    session.gameOverInfo = null;
-    session.aiThinking = false;
-
     activeSession = null;
-    void navigate('game', {
-      mode: 'ai',
-      level: session.options.level,
-      side: session.options.selectedSide,
-      restart: true,
-    }, { replace: true, skipGuard: true });
+    void navigate(
+      'game',
+      {
+        mode: 'ai',
+        level: session.options.level,
+        side: session.options.selectedSide,
+        restart: true,
+      },
+      { replace: true, skipGuard: true }
+    );
   }
 
   async function confirmLeave() {
@@ -743,8 +817,6 @@ export function renderGame(container, params) {
       if (active) playSfx('click');
     } else if (action === 'undo') {
       handleUndo();
-    } else if (action === 'history') {
-      historyPanel.toggle();
     } else if (action === 'restart') {
       const res = await showConfirmDialog({
         title: t('game.restartTitle'),
@@ -765,41 +837,110 @@ export function renderGame(container, params) {
       });
       if (res === 'confirm') {
         aiRequestId += 1;
-        session.aiThinking = false;
-        session.gameOver = true;
-        clearSavedGame();
-        playSfx('gameOver');
-        updateStatusAndControls();
-        openGameOverModal(
-          {
-            headline: t('game.youLose'),
-            reason: t('game.resigned'),
-            subtext: session.playerSide === 'w' ? t('game.blackWon') : t('game.whiteWon'),
-            outcome: 'loss',
-          },
-          'resign'
-        );
+        scheduleGameOver({
+          outcome: 'loss',
+          reasonCode: 'resign',
+          winner: session.playerSide === 'w' ? 'b' : 'w',
+        });
       }
     }
   });
 
+  if (import.meta.env.DEV) {
+    window.__chessTest = {
+      getAudioState,
+      getGameState: () => ({
+        gameOver: session.gameOver,
+        meta: session.gameOverMeta,
+        moves: session.chess.history(),
+        turn: session.chess.turn(),
+        playerSide: session.playerSide,
+        boardSide: getBoardSidePref(),
+      }),
+      setMoves(sanList) {
+        if (!Array.isArray(sanList)) return;
+        aiRequestId += 1;
+        session.aiThinking = false;
+        session.chess = new Chess();
+        for (const san of sanList) {
+          session.chess.move(san);
+        }
+        board.setPosition(session.chess.fen(), { highlights: buildHighlights(session.chess) });
+        updateStatusAndControls();
+      },
+      triggerEnd(kind) {
+        aiRequestId += 1;
+        session.aiThinking = false;
+        const winSide = session.playerSide;
+        const loseSide = winSide === 'w' ? 'b' : 'w';
+        if (kind === 'win-checkmate') {
+          session.chess = new Chess();
+          // Scholar's mate (White wins)
+          session.chess.move('e4');
+          session.chess.move('e5');
+          session.chess.move('Qh5');
+          session.chess.move('Nc6');
+          session.chess.move('Bc4');
+          session.chess.move('Nf6');
+          const m = session.chess.move('Qxf7#');
+          session.playerSide = 'w';
+          board.setOrientation('w');
+          board.setPosition(session.chess.fen(), { highlights: buildHighlights(session.chess) });
+          playMoveAudioAndHaptic(session.chess, m);
+          evaluateGameOver();
+        } else if (kind === 'loss-checkmate') {
+          session.chess = new Chess();
+          // Fool's mate (White loses)
+          session.chess.move('f3');
+          session.chess.move('e5');
+          session.chess.move('g4');
+          const m = session.chess.move('Qh4#');
+          session.playerSide = 'w';
+          board.setOrientation('w');
+          board.setPosition(session.chess.fen(), { highlights: buildHighlights(session.chess) });
+          playMoveAudioAndHaptic(session.chess, m);
+          evaluateGameOver();
+        } else if (kind === 'draw-stalemate') {
+          scheduleGameOver({ outcome: 'draw', reasonCode: 'stalemate', winner: null });
+        } else if (kind === 'draw-threefold') {
+          scheduleGameOver({ outcome: 'draw', reasonCode: 'threefold', winner: null });
+        } else if (kind === 'draw-fiftyMove') {
+          scheduleGameOver({ outcome: 'draw', reasonCode: 'fiftyMove', winner: null });
+        } else if (kind === 'draw-insufficient') {
+          scheduleGameOver({ outcome: 'draw', reasonCode: 'insufficient', winner: null });
+        } else if (kind === 'loss-resign') {
+          scheduleGameOver({ outcome: 'loss', reasonCode: 'resign', winner: loseSide });
+        } else if (kind === 'win-resign') {
+          scheduleGameOver({ outcome: 'win', reasonCode: 'resign', winner: winSide });
+        }
+      },
+    };
+  }
+
   createWorker();
   updateStatusAndControls();
 
-  // Trigger AI move immediately if it's AI's turn (e.g., player chose Black or resumed on AI turn)
   if (!session.gameOver && session.chess.turn() === aiSide) {
     requestAiMove();
-  } else if (session.gameOver && session.gameOverInfo) {
-    openGameOverModal(session.gameOverInfo);
+  } else if (session.gameOver && session.gameOverMeta) {
+    if (session.gameOverShown) {
+      openGameOverModal(session.gameOverMeta, { celebrate: false });
+    } else {
+      scheduleGameOver(session.gameOverMeta, { delayMs: GAME_OVER_DELAY_MS });
+    }
   }
 
   return () => {
     mounted = false;
     session.aiThinking = false;
+    clearGameOverTimer();
     terminateWorker();
     document.removeEventListener('visibilitychange', handleVisibility);
     closeGameOver?.();
     board.destroy();
+    if (import.meta.env.DEV && window.__chessTest) {
+      delete window.__chessTest;
+    }
     if (getCurrentRoute() !== 'game') {
       setBeforeLeave(null);
       activeSession = null;
@@ -817,18 +958,13 @@ function renderLanGame(container, params) {
   const localSide = role === 'host' ? 'w' : 'b';
   const opponentSide = localSide === 'w' ? 'b' : 'w';
   const soundOn = isSoundEnabled();
-  const isLandscape =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(orientation: landscape)').matches;
-  if (lanSession._uiHistoryOpen === undefined) {
-    lanSession._uiHistoryOpen = isLandscape;
-  }
-  const preserveHistoryOpen = Boolean(lanSession._uiHistoryOpen);
+  const boardSide = getBoardSidePref();
+  const panelDir = getPanelDir();
 
   let mounted = true;
   let confirmingLeave = false;
   let closeGameOver = null;
+  let gameOverTimer = null;
   let drawDeclinedBanner = false;
   let rematchWaiting = Boolean(lanSession.rematchRequestedLocal && !lanSession.rematchRequestedRemote);
   let leavingConfirmed = false;
@@ -838,82 +974,83 @@ function renderLanGame(container, params) {
   screen.setAttribute('aria-label', t('game.title'));
 
   screen.innerHTML = `
-    <div class="game-screen__inner">
-      <header class="topbar game-topbar">
-        <button
-          type="button"
-          class="icon-btn"
-          data-action="back"
-          aria-label="${t('nav.back')}"
-        >
-          ${ICONS.back}
-        </button>
-        <div class="game-topbar__center">
-          <h1 class="game-topbar__title">${t('game.title')}</h1>
-          <div style="display:flex;gap:4px;align-items:center;">
-            <span class="badge badge--gold">${role === 'host' ? t('lan.badgeHost') : t('lan.badgeGuest')}</span>
-            ${lanSession.encrypted ? `<span class="badge badge--success">${t('lan.encrypted')}</span>` : ''}
-          </div>
-        </div>
-        <div class="topbar__group">
+    <div class="game-screen__inner" data-board-side="${boardSide}" dir="ltr">
+      <div class="game-playfield" data-el="playfield"></div>
+
+      <div class="game-panel" dir="${panelDir}">
+        <header class="topbar game-topbar">
           <button
             type="button"
             class="icon-btn"
-            data-action="toggle-lang"
-            aria-label="${t('action.langSwitchAria')}"
+            data-action="back"
+            aria-label="${t('nav.back')}"
           >
-            ${t('action.langSwitch')}
+            ${ICONS.back}
           </button>
-          <button
-            type="button"
-            class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
-            data-action="toggle-sound"
-            data-no-click-sfx="true"
-            aria-pressed="${soundOn}"
-            aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
-          >
-            ${soundOn ? ICONS.soundOn : ICONS.soundOff}
+          <div class="game-topbar__center">
+            <h1 class="game-topbar__title">${t('game.title')}</h1>
+            <div class="game-topbar__badges">
+              <span class="badge badge--gold">${role === 'host' ? t('lan.badgeHost') : t('lan.badgeGuest')}</span>
+              ${lanSession.encrypted ? `<span class="badge badge--success">${t('lan.encrypted')}</span>` : ''}
+            </div>
+          </div>
+          <div class="topbar__group">
+            <button
+              type="button"
+              class="icon-btn ${soundOn ? 'icon-btn--active' : 'icon-btn--muted'}"
+              data-action="toggle-sound"
+              data-no-click-sfx="true"
+              aria-pressed="${soundOn}"
+              aria-label="${soundOn ? t('action.soundOnAria') : t('action.soundOffAria')}"
+            >
+              ${soundOn ? ICONS.soundOn : ICONS.soundOff}
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              data-action="toggle-lang"
+              aria-label="${t('action.langSwitchAria')}"
+            >
+              ${t('action.langSwitch')}
+            </button>
+          </div>
+        </header>
+
+        <div class="player-bar" data-bar="top">
+          <div class="player-bar__meta">
+            <span class="player-bar__dot player-bar__dot--${opponentSide}" aria-hidden="true"></span>
+            <span class="player-bar__name">${lanSession.opponentName || t('lan.opponent')}</span>
+            <span class="player-bar__thinking thinking-dots" data-el="opponent-thinking" hidden aria-hidden="true"><span></span><span></span><span></span></span>
+          </div>
+          <div class="player-bar__captured" data-captured="${opponentSide}"></div>
+        </div>
+
+        <div class="game-status" data-el="status" role="status" aria-live="polite"></div>
+
+        <div class="game-history-slot" data-el="history-slot" style="display: contents;"></div>
+
+        <div class="player-bar" data-bar="bottom">
+          <div class="player-bar__meta">
+            <span class="player-bar__dot player-bar__dot--${localSide}" aria-hidden="true"></span>
+            <span class="player-bar__name">${t('game.you')}</span>
+          </div>
+          <div class="player-bar__captured" data-captured="${localSide}"></div>
+        </div>
+
+        <div class="game-controls" role="toolbar" aria-label="${t('game.title')}">
+          <button type="button" class="ctrl-btn" data-action="undo" disabled aria-disabled="true" aria-label="${t('game.undo')}">
+            ${ICONS.undo}
+            <span class="ctrl-btn__label">${t('game.undo')}</span>
+          </button>
+          <button type="button" class="ctrl-btn" data-action="draw" aria-label="${t('lan.drawOffer')}">
+            ${ICONS.draw}
+            <span class="ctrl-btn__label">${t('lan.drawOffer')}</span>
+          </button>
+          <button type="button" class="ctrl-btn" data-action="resign" aria-label="${t('game.resign')}">
+            ${ICONS.resign}
+            <span class="ctrl-btn__label">${t('game.resign')}</span>
           </button>
         </div>
-      </header>
-
-      <div class="game-status" data-el="status" role="status" aria-live="polite"></div>
-
-      <div class="player-bar" data-bar="top">
-        <div class="player-bar__meta">
-          <span class="player-bar__dot player-bar__dot--${opponentSide}" aria-hidden="true"></span>
-          <span class="player-bar__name">${lanSession.opponentName || t('lan.opponent')}</span>
-        </div>
-        <div class="player-bar__captured" data-captured="${opponentSide}"></div>
-      </div>
-
-      <div class="game-playfield" data-el="playfield"></div>
-
-      <div class="player-bar" data-bar="bottom">
-        <div class="player-bar__meta">
-          <span class="player-bar__dot player-bar__dot--${localSide}" aria-hidden="true"></span>
-          <span class="player-bar__name">${t('game.you')}</span>
-        </div>
-        <div class="player-bar__captured" data-captured="${localSide}"></div>
-      </div>
-
-      <div class="game-controls" role="toolbar" aria-label="${t('game.title')}">
-        <button type="button" class="ctrl-btn" data-action="undo" disabled aria-disabled="true">
-          ${ICONS.undo}
-          <span>${t('game.undo')}</span>
-        </button>
-        <button type="button" class="ctrl-btn" data-action="draw">
-          ${ICONS.draw}
-          <span>${t('lan.drawOffer')}</span>
-        </button>
-        <button type="button" class="ctrl-btn" data-action="resign">
-          ${ICONS.resign}
-          <span>${t('game.resign')}</span>
-        </button>
-        <button type="button" class="ctrl-btn" data-action="history" aria-pressed="${preserveHistoryOpen}">
-          ${ICONS.history}
-          <span>${t('game.history')}</span>
-        </button>
       </div>
     </div>
   `;
@@ -922,23 +1059,17 @@ function renderLanGame(container, params) {
 
   const playfield = screen.querySelector('[data-el="playfield"]');
   const statusEl = screen.querySelector('[data-el="status"]');
+  const opponentThinkingEl = screen.querySelector('[data-el="opponent-thinking"]');
   const drawBtn = screen.querySelector('[data-action="draw"]');
   const resignBtn = screen.querySelector('[data-action="resign"]');
-  const historyBtn = screen.querySelector('[data-action="history"]');
-  const innerEl = screen.querySelector('.game-screen__inner');
+  const historySlot = screen.querySelector('[data-el="history-slot"]');
 
-  const historyPanel = createHistoryPanel({
-    onToggle(open) {
-      lanSession._uiHistoryOpen = open;
-      historyBtn.setAttribute('aria-pressed', String(open));
-    },
-  });
-  innerEl.appendChild(historyPanel.el);
-  if (preserveHistoryOpen) historyPanel.open();
+  const historyPanel = createHistoryPanel();
+  historySlot.replaceWith(historyPanel.el);
 
   const board = createBoard({
     fen: lanSession.chess.fen(),
-    orientation: localSide, // Host = 'w', Guest = 'b' flipped
+    orientation: localSide,
     interactive: !lanSession.gameOver && !lanSession.disconnected && lanSession.chess.turn() === localSide,
     highlights: buildHighlights(lanSession.chess),
     allowPiece: (_sq, piece) =>
@@ -952,6 +1083,11 @@ function renderLanGame(container, params) {
     },
   });
   playfield.appendChild(board.el);
+
+  function clearGameOverTimer() {
+    globalThis.clearTimeout(gameOverTimer);
+    gameOverTimer = null;
+  }
 
   function updateCapturedStrips() {
     const { capturedByWhite, capturedByBlack, diffForWhite } = computeCapturedAndMaterial(lanSession.chess);
@@ -974,6 +1110,10 @@ function renderLanGame(container, params) {
     const chess = lanSession.chess;
     const isMyTurn = chess.turn() === localSide;
     statusEl.className = 'game-status';
+    if (opponentThinkingEl) {
+      opponentThinkingEl.hidden =
+        lanSession.gameOver || lanSession.disconnected || isMyTurn;
+    }
 
     if (lanSession.disconnected) {
       statusEl.classList.add('game-status--check');
@@ -981,9 +1121,10 @@ function renderLanGame(container, params) {
     } else if (rematchWaiting) {
       statusEl.classList.add('game-status--thinking');
       statusEl.innerHTML = `<span>${t('lan.rematchWait')}</span><span class="thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span>`;
-    } else if (lanSession.gameOver && lanSession._uiGameOverInfo) {
+    } else if (lanSession.gameOver && lanSession._uiGameOverMeta) {
+      const copy = resolveEndCopy(lanSession._uiGameOverMeta);
       statusEl.classList.add('game-status--turn');
-      statusEl.textContent = lanSession._uiGameOverInfo.headline;
+      statusEl.textContent = `${copy.headline} • ${copy.reason}`;
     } else if (drawDeclinedBanner) {
       statusEl.classList.add('game-status--turn');
       statusEl.textContent = t('lan.drawDeclined');
@@ -1011,25 +1152,10 @@ function renderLanGame(container, params) {
     updateCapturedStrips();
   }
 
-  function playFeedback(moveResult) {
-    if (lanSession.chess.isGameOver()) {
-      playSfx('gameOver');
-      haptic('check');
-    } else if (lanSession.chess.inCheck()) {
-      playSfx('check');
-      haptic('check');
-    } else if (moveResult.captured) {
-      playSfx('capture');
-      haptic('capture');
-    } else {
-      playSfx('move');
-      haptic('light');
-    }
-  }
-
   async function leaveToMenu() {
     if (leavingConfirmed) return;
     leavingConfirmed = true;
+    clearGameOverTimer();
     closeGameOver?.();
     await lanSession.sendLeave();
     lanSession.destroy();
@@ -1040,6 +1166,7 @@ function renderLanGame(container, params) {
   async function leaveToReview(gameId) {
     if (leavingConfirmed) return;
     leavingConfirmed = true;
+    clearGameOverTimer();
     closeGameOver?.();
     await lanSession.sendLeave();
     lanSession.destroy();
@@ -1061,12 +1188,19 @@ function renderLanGame(container, params) {
     return rec.id;
   }
 
-  function openLanGameOver(info, reasonCode) {
-    const gameId = ensureLanGameRecorded(info.outcome, reasonCode || info.reasonCode || 'other');
-    lanSession._uiGameOverInfo = { ...info, reasonCode: reasonCode || info.reasonCode || 'other' };
+  function openLanGameOver(meta, { celebrate = true } = {}) {
+    const copy = resolveEndCopy(meta);
+    const gameId = ensureLanGameRecorded(copy.outcome, copy.reasonCode);
+    lanSession._uiGameOverMeta = {
+      outcome: copy.outcome,
+      reasonCode: copy.reasonCode,
+      winner: copy.winner,
+    };
+    lanSession._uiGameOverShown = true;
     closeGameOver?.();
     closeGameOver = showGameOverDialog({
-      ...info,
+      ...copy,
+      celebrate,
       onReview: () => {
         void leaveToReview(gameId);
       },
@@ -1081,45 +1215,25 @@ function renderLanGame(container, params) {
     });
   }
 
-  function checkBoardGameOver() {
-    const chess = lanSession.chess;
-    if (!chess.isGameOver()) return false;
+  function scheduleLanGameOver(meta, { delayMs = GAME_OVER_DELAY_MS } = {}) {
     lanSession.gameOver = true;
-
-    let info;
-    let reasonCode = 'draw';
-    if (chess.isCheckmate()) {
-      reasonCode = 'checkmate';
-      const winner = chess.turn() === 'w' ? 'b' : 'w';
-      const won = winner === localSide;
-      info = {
-        headline: won ? t('game.youWin') : t('game.youLose'),
-        reason: t('game.checkmate'),
-        subtext: winner === 'w' ? t('game.whiteWon') : t('game.blackWon'),
-        outcome: won ? 'win' : 'loss',
-      };
-    } else {
-      let reason = t('game.stalemate');
-      reasonCode = 'stalemate';
-      if (chess.isInsufficientMaterial()) {
-        reason = t('game.insufficient');
-        reasonCode = 'insufficient';
-      } else if (chess.isThreefoldRepetition()) {
-        reason = t('game.threefold');
-        reasonCode = 'threefold';
-      } else if (chess.isDraw()) {
-        reason = t('game.fiftyMove');
-        reasonCode = 'fiftyMove';
-      }
-      info = {
-        headline: t('game.draw'),
-        reason,
-        subtext: t('game.overTitle'),
-        outcome: 'draw',
-      };
-    }
+    lanSession._uiGameOverMeta = meta;
+    lanSession._uiGameOverShown = false;
     updateUi();
-    openLanGameOver(info, reasonCode);
+
+    clearGameOverTimer();
+    gameOverTimer = globalThis.setTimeout(() => {
+      gameOverTimer = null;
+      if (!mounted || !lanSession.gameOver) return;
+      playEndFeedback(meta.outcome);
+      openLanGameOver(meta, { celebrate: true });
+    }, delayMs);
+  }
+
+  function checkBoardGameOver() {
+    const meta = detectBoardEndMeta(lanSession.chess, localSide);
+    if (!meta) return false;
+    scheduleLanGameOver(meta);
     return true;
   }
 
@@ -1132,13 +1246,14 @@ function renderLanGame(container, params) {
       highlights: buildHighlights(lanSession.chess),
       animateMove: { from: applied.from, to: applied.to },
     });
-    playFeedback(applied);
+    playMoveAudioAndHaptic(lanSession.chess, applied);
     if (!checkBoardGameOver()) {
       updateUi();
     }
   }
 
   async function handleDisconnectModal(reasonText) {
+    clearGameOverTimer();
     closeGameOver?.();
     updateUi();
     await showConfirmDialog({
@@ -1152,7 +1267,6 @@ function renderLanGame(container, params) {
     }
   }
 
-  // Bind session events to this mounted screen
   lanSession.onEvent = async (evt) => {
     if (!mounted) return;
     if (evt.type === 'move') {
@@ -1161,20 +1275,16 @@ function renderLanGame(container, params) {
         highlights: buildHighlights(lanSession.chess),
         animateMove: { from: evt.move.from, to: evt.move.to },
       });
-      playFeedback(evt.move);
+      playMoveAudioAndHaptic(lanSession.chess, evt.move);
       if (!checkBoardGameOver()) {
         updateUi();
       }
     } else if (evt.type === 'resign') {
-      playSfx('gameOver');
-      const info = {
-        headline: t('game.youWin'),
-        reason: t('lan.opponentResigned'),
-        subtext: localSide === 'w' ? t('game.whiteWon') : t('game.blackWon'),
+      scheduleLanGameOver({
         outcome: 'win',
-      };
-      updateUi();
-      openLanGameOver(info, 'resign');
+        reasonCode: 'resign',
+        winner: localSide,
+      });
     } else if (evt.type === 'drawOffer') {
       const choice = await showConfirmDialog({
         title: t('lan.drawIncomingTitle'),
@@ -1184,34 +1294,25 @@ function renderLanGame(container, params) {
       });
       await lanSession.respondDraw(choice === 'confirm');
       if (choice === 'confirm') {
-        playSfx('gameOver');
-        openLanGameOver(
-          {
-            headline: t('game.draw'),
-            reason: t('lan.drawAgreed'),
-            subtext: t('game.overTitle'),
-            outcome: 'draw',
-          },
-          'drawAgreed'
-        );
+        scheduleLanGameOver({
+          outcome: 'draw',
+          reasonCode: 'drawAgreed',
+          winner: null,
+        });
       }
     } else if (evt.type === 'drawResponse') {
       if (evt.accepted) {
-        playSfx('gameOver');
-        openLanGameOver(
-          {
-            headline: t('game.draw'),
-            reason: t('lan.drawAgreed'),
-            subtext: t('game.overTitle'),
-            outcome: 'draw',
-          },
-          'drawAgreed'
-        );
+        scheduleLanGameOver({
+          outcome: 'draw',
+          reasonCode: 'drawAgreed',
+          winner: null,
+        });
       } else {
         drawDeclinedBanner = true;
         updateUi();
       }
     } else if (evt.type === 'rematchRequest') {
+      clearGameOverTimer();
       closeGameOver?.();
       const choice = await showConfirmDialog({
         title: t('lan.rematchIncomingTitle'),
@@ -1223,8 +1324,10 @@ function renderLanGame(container, params) {
     } else if (evt.type === 'rematchStart') {
       rematchWaiting = false;
       drawDeclinedBanner = false;
-      lanSession._uiGameOverInfo = null;
+      lanSession._uiGameOverMeta = null;
+      lanSession._uiGameOverShown = false;
       lanSession._recordedGameId = null;
+      clearGameOverTimer();
       closeGameOver?.();
       board.setPosition(lanSession.chess.fen(), { highlights: {} });
       updateUi();
@@ -1235,7 +1338,6 @@ function renderLanGame(container, params) {
     }
   };
 
-  // Re-bind transport listener cleanly (safe across AR/EN re-renders)
   void transport.clearListeners().then(() =>
     transport.onLanEvent((evt) => {
       if (!mounted) return;
@@ -1294,8 +1396,6 @@ function renderLanGame(container, params) {
       btn.setAttribute('aria-label', active ? t('action.soundOnAria') : t('action.soundOffAria'));
       btn.innerHTML = active ? ICONS.soundOn : ICONS.soundOff;
       if (active) playSfx('click');
-    } else if (action === 'history') {
-      historyPanel.toggle();
     } else if (action === 'draw') {
       if (lanSession.gameOver || lanSession.disconnected) return;
       const res = await showConfirmDialog({
@@ -1318,27 +1418,27 @@ function renderLanGame(container, params) {
       });
       if (res === 'confirm') {
         await lanSession.sendResign();
-        playSfx('gameOver');
-        openLanGameOver(
-          {
-            headline: t('game.youLose'),
-            reason: t('game.resigned'),
-            subtext: localSide === 'w' ? t('game.blackWon') : t('game.whiteWon'),
-            outcome: 'loss',
-          },
-          'resign'
-        );
+        scheduleLanGameOver({
+          outcome: 'loss',
+          reasonCode: 'resign',
+          winner: opponentSide,
+        });
       }
     }
   });
 
   updateUi();
-  if (lanSession.gameOver && lanSession._uiGameOverInfo) {
-    openLanGameOver(lanSession._uiGameOverInfo);
+  if (lanSession.gameOver && lanSession._uiGameOverMeta) {
+    if (lanSession._uiGameOverShown) {
+      openLanGameOver(lanSession._uiGameOverMeta, { celebrate: false });
+    } else {
+      scheduleLanGameOver(lanSession._uiGameOverMeta, { delayMs: GAME_OVER_DELAY_MS });
+    }
   }
 
   return () => {
     mounted = false;
+    clearGameOverTimer();
     closeGameOver?.();
     board.destroy();
     if (getCurrentRoute() !== 'game') {

@@ -1,91 +1,251 @@
 /* ============================================================
-   Game Screen Layout — Landscape-First Side-by-Side (zero scroll)
+   Game Screen Layout — Landscape-First, Non-Mirroring (always LTR grid)
    ============================================================ */
 .game-screen {
+  --board: min(
+    calc(100dvh - var(--safe-top) - var(--safe-bottom) - 12px),
+    calc(100vw - var(--safe-left) - var(--safe-right) - 300px)
+  );
   block-size: 100dvh;
+  max-block-size: 100dvh;
   min-block-size: 100dvh;
   inline-size: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding-block-start: max(var(--space-2), var(--safe-top));
-  padding-block-end: max(var(--space-2), var(--safe-bottom));
-  padding-inline-start: max(var(--space-3), var(--safe-inline-start));
-  padding-inline-end: max(var(--space-3), var(--safe-inline-end));
+  background-color: var(--color-bg-deep);
+  padding-block-start: max(6px, var(--safe-top));
+  padding-block-end: max(6px, var(--safe-bottom));
+  padding-left: max(6px, var(--safe-left));
+  padding-right: max(6px, var(--safe-right));
 }
 
+/* Container is ALWAYS direction: ltr so AR/EN never mirrors the board side */
 .game-screen__inner {
+  direction: ltr;
   inline-size: 100%;
-  max-inline-size: 62rem;
   block-size: 100%;
-  margin-inline: auto;
-  display: grid;
-  grid-template-columns: minmax(14rem, min(calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom)), 56vw)) minmax(15rem, 1fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
-  column-gap: var(--space-4);
-  row-gap: var(--space-2);
-  align-items: center;
   min-inline-size: 0;
   min-block-size: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.game-screen__inner[data-board-side="right"] {
+  flex-direction: row-reverse;
 }
 
 .game-playfield {
-  grid-column: 1;
-  grid-row: 1 / -1;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 100%;
-  block-size: 100%;
   min-inline-size: 0;
   min-block-size: 0;
+  direction: ltr;
 }
 
-.game-topbar {
-  grid-column: 2;
-  grid-row: 1;
-  padding-inline: 0;
-  min-block-size: var(--touch-min);
+/* Right (or Left when boardSide=right) Panel — container query for narrow panels */
+.game-panel {
+  container: game-panel / inline-size;
+  flex: 1 1 0;
+  min-inline-size: 280px;
+  min-block-size: 0;
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+
+/* Text inside the panel follows the active language direction */
+.game-panel[dir="rtl"] {
+  direction: rtl;
+}
+
+.game-panel[dir="ltr"] {
+  direction: ltr;
+}
+
+/* (a) Header — max 44px, buttons >= 44x44px */
+.game-screen .game-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0;
+  min-block-size: 44px;
+  max-block-size: 44px;
+  block-size: 44px;
+  flex: 0 0 44px;
   flex-wrap: nowrap;
+}
+
+.game-screen .game-topbar .icon-btn {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  block-size: 44px;
+  padding-inline: 8px;
+  font-size: 0.875rem;
+}
+
+.game-screen .topbar__group {
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .game-topbar__center {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-inline-size: 0;
   flex: 1 1 auto;
+  overflow: hidden;
 }
 
 .game-topbar__title {
-  font-size: var(--font-size-base);
+  font-size: 0.9375rem;
   font-weight: var(--font-weight-bold);
   color: var(--color-text-primary);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Opponent bar at top of right column */
-.player-bar[data-bar="top"] {
-  grid-column: 2;
-  grid-row: 2;
+.game-topbar__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
-/* Status & thinking banner */
+.game-screen .game-topbar .badge {
+  padding-block: 2px;
+  padding-inline: 7px;
+  font-size: 0.72rem;
+}
+
+/* (b & e) Opponent & Player strips — max 36px */
+.player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-inline: 8px;
+  padding-block: 2px;
+  min-block-size: 30px;
+  max-block-size: 36px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-base);
+  border: 1px solid var(--color-border-subtle);
+  overflow: hidden;
+}
+
+.player-bar__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  flex-shrink: 0;
+}
+
+.player-bar__dot {
+  inline-size: 0.7rem;
+  block-size: 0.7rem;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+
+.player-bar__dot--w {
+  background-color: #ffffff;
+}
+
+.player-bar__dot--b {
+  background-color: #2b2b2b;
+}
+
+.player-bar__name {
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-bar__thinking {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 2px;
+  flex-shrink: 0;
+}
+
+.player-bar__thinking[hidden] {
+  display: none !important;
+}
+
+.player-bar__captured {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-block-size: 1.2rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.captured-piece {
+  display: inline-flex;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  margin-inline-start: -4px;
+  flex-shrink: 0;
+}
+
+.captured-piece:first-child {
+  margin-inline-start: 0;
+}
+
+.captured-piece svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.material-diff {
+  font-size: 0.8125rem;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-secondary);
+  margin-inline-start: 4px;
+  flex-shrink: 0;
+}
+
+/* (c) Status line — max 32px */
 .game-status {
-  grid-column: 2;
-  grid-row: 3;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  min-block-size: 2rem;
-  padding-block: var(--space-1);
-  padding-inline: var(--space-3);
+  gap: 6px;
+  min-block-size: 26px;
+  max-block-size: 32px;
+  flex: 0 0 auto;
+  padding-block: 2px;
+  padding-inline: 10px;
   border-radius: var(--radius-md);
   background-color: var(--color-bg-elevated);
   border: 1px solid var(--color-border-subtle);
-  font-size: var(--font-size-sm);
+  font-size: 0.875rem;
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .game-status--turn {
@@ -101,42 +261,6 @@
 
 .game-status--thinking {
   color: var(--color-gold-300);
-}
-
-/* Move history fills flexible center row in landscape without overflowing */
-.history-panel {
-  grid-column: 2;
-  grid-row: 4;
-  inline-size: 100%;
-  block-size: 100%;
-  min-block-size: 0;
-  max-block-size: 100%;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border-subtle);
-  background-color: var(--color-bg-base);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  align-self: stretch;
-}
-
-.history-panel[hidden] {
-  display: none;
-}
-
-/* Player bar pinned above controls */
-.player-bar[data-bar="bottom"] {
-  grid-column: 2;
-  grid-row: 5;
-}
-
-/* Action buttons pinned cleanly at bottom of right column */
-.game-controls {
-  grid-column: 2;
-  grid-row: 6;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
 }
 
 .thinking-dots {
@@ -167,86 +291,162 @@
   }
 }
 
-/* Player bars (captured pieces + material advantage) */
-.player-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-inline: var(--space-2);
-  padding-block: 2px;
-  min-block-size: 1.9rem;
+/* (d) Move history — fills ALL remaining panel height, always LTR, 3-col grid */
+.history-panel {
+  flex: 1 1 0;
+  min-block-size: 0;
+  inline-size: 100%;
   border-radius: var(--radius-md);
-  background-color: var(--color-bg-base);
   border: 1px solid var(--color-border-subtle);
-}
-
-.player-bar__meta {
+  background-color: var(--color-bg-base);
   display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  direction: ltr;
+}
+
+.history-panel__list {
+  padding: 4px 8px;
+  overflow-y: auto;
+  flex: 1 1 0;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: contain;
+  direction: ltr;
+}
+
+.history-panel__empty {
+  color: var(--color-text-muted);
+  text-align: center;
+  padding-block: 8px;
+  font-size: 0.875rem;
+}
+
+.history-row {
+  display: grid;
+  grid-template-columns: 2.35rem minmax(0, 5.25rem) minmax(0, 5.25rem);
+  column-gap: 6px;
   align-items: center;
-  gap: var(--space-2);
-  min-inline-size: 0;
+  min-block-size: 23px;
+  padding-block: 1px;
+  direction: ltr;
 }
 
-.player-bar__dot {
-  inline-size: 0.75rem;
-  block-size: 0.75rem;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
-  flex-shrink: 0;
+.history-row__num {
+  color: var(--color-text-muted);
+  text-align: right;
+  font-size: 0.875rem;
+  user-select: none;
 }
 
-.player-bar__dot--w {
-  background-color: #ffffff;
-}
-
-.player-bar__dot--b {
-  background-color: #2b2b2b;
-}
-
-.player-bar__name {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+.history-row__move {
   color: var(--color-text-primary);
+  padding-inline: 5px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.history-row__move--last {
+  background-color: var(--color-gold-soft);
+  color: var(--color-gold-300);
+  font-weight: var(--font-weight-bold);
+}
+
+/* (f) Action bar — max 48px, 3 equal-width buttons, icon + short label */
+.game-controls {
+  flex: 0 0 auto;
+  max-block-size: 48px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-block-size: 44px;
+  max-block-size: 44px;
+  block-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background-color: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.ctrl-btn__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.player-bar__captured {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  min-block-size: 1.25rem;
-  overflow: hidden;
-  flex: 1 1 auto;
-  justify-content: flex-end;
+/* Hide action button labels when panel is narrower than 300px */
+@container game-panel (inline-size < 300px) {
+  .ctrl-btn__label {
+    display: none;
+  }
 }
 
-.captured-piece {
-  display: inline-flex;
+.ctrl-btn:hover:not(:disabled) {
+  background-color: var(--color-surface-hover);
+  border-color: var(--color-border-default);
+}
+
+.ctrl-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.ctrl-btn:disabled {
+  color: var(--color-text-muted);
+  background-color: var(--color-surface-disabled);
+  border-color: var(--color-border-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ctrl-btn[aria-pressed="true"] {
+  border-color: var(--color-border-strong);
+  color: var(--color-gold-300);
+  background-color: var(--color-gold-soft);
+}
+
+.ctrl-btn svg {
   inline-size: 1.15rem;
   block-size: 1.15rem;
-  margin-inline-start: -4px;
-}
-
-.captured-piece:first-child {
-  margin-inline-start: 0;
-}
-
-.captured-piece svg {
-  inline-size: 100%;
-  block-size: 100%;
-}
-
-.material-diff {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-text-secondary);
-  margin-inline-start: var(--space-2);
+  flex-shrink: 0;
 }
 
 /* ============================================================
    Chessboard Component (Chess.com Classic clarity, always LTR)
    ============================================================ */
+.game-screen .board-wrap {
+  inline-size: var(--board);
+  block-size: var(--board);
+  flex-shrink: 0;
+}
+
 .board-wrap {
   inline-size: min(100%, calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom)));
   aspect-ratio: 1 / 1;
@@ -331,9 +531,23 @@
   pointer-events: none;
 }
 
+.sq--checkmate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgba(255, 59, 48, 0.98) 0%, rgba(220, 38, 38, 0.72) 55%, rgba(153, 27, 27, 0.42) 100%);
+  box-shadow: inset 0 0 10px rgba(255, 90, 80, 0.9);
+  pointer-events: none;
+  z-index: 1;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .sq--check::before {
     animation: check-pulse 1.2s var(--ease-standard) infinite alternate;
+  }
+
+  .sq--checkmate::before {
+    animation: checkmate-pulse 0.85s var(--ease-standard) infinite alternate;
   }
 }
 
@@ -388,7 +602,7 @@
   z-index: 4;
 }
 
-/* Staunton pieces fill ~85% of square cleanly with subtle Chess.com drop shadow */
+/* Staunton pieces fill ~86% of square cleanly with subtle drop shadow */
 .sq__piece {
   position: relative;
   z-index: 2;
@@ -490,7 +704,7 @@
   border-color: rgba(255, 255, 255, 0.8);
 }
 
-/* Crisp opposite-color Chess.com-style coordinates inside edge squares */
+/* Crisp opposite-color coordinates inside edge squares */
 .sq__coord {
   position: absolute;
   z-index: 1;
@@ -520,126 +734,7 @@
 }
 
 /* ============================================================
-   Game Controls Row (48px+ touch targets)
-   ============================================================ */
-.ctrl-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-block-size: var(--touch-min);
-  padding-block: var(--space-1);
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border-subtle);
-  background-color: var(--color-bg-elevated);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
-}
-
-.ctrl-btn:hover:not(:disabled) {
-  background-color: var(--color-surface-hover);
-  border-color: var(--color-border-default);
-}
-
-.ctrl-btn:active:not(:disabled) {
-  transform: scale(0.95);
-}
-
-.ctrl-btn:disabled {
-  color: var(--color-text-muted);
-  background-color: var(--color-surface-disabled);
-  border-color: var(--color-border-muted);
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.ctrl-btn[aria-pressed="true"] {
-  border-color: var(--color-border-strong);
-  color: var(--color-gold-300);
-  background-color: var(--color-gold-soft);
-}
-
-.ctrl-btn svg {
-  inline-size: 1.15rem;
-  block-size: 1.15rem;
-}
-
-/* ============================================================
-   Move History Drawer (always LTR)
-   ============================================================ */
-.history-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-inline-start: var(--space-3);
-  border-block-end: 1px solid var(--color-border-muted);
-  min-block-size: 2.25rem;
-}
-
-.history-panel__title {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
-}
-
-.history-panel__close {
-  border: 0;
-  background: transparent;
-  min-block-size: 2.25rem;
-  min-inline-size: 2.25rem;
-}
-
-.history-panel__list {
-  padding: var(--space-2) var(--space-3);
-  overflow-y: auto;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--font-size-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.history-panel__empty {
-  color: var(--color-text-muted);
-  text-align: center;
-  padding-block: var(--space-2);
-  font-size: var(--font-size-xs);
-}
-
-.history-row {
-  display: grid;
-  grid-template-columns: 2.25rem 1fr 1fr;
-  gap: var(--space-2);
-  padding-block: 1px;
-}
-
-.history-row__num {
-  color: var(--color-text-muted);
-}
-
-.history-row__move {
-  color: var(--color-text-primary);
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-sm);
-}
-
-.history-row__move--last {
-  background-color: var(--color-gold-soft);
-  color: var(--color-gold-300);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* ============================================================
-   Promotion Picker & Game Over Modal
+   Promotion Picker & Game Over Celebration Modal
    ============================================================ */
 .promo-grid {
   display: grid;
@@ -682,16 +777,103 @@
   color: var(--color-text-secondary);
 }
 
+/* Game-Over Modal */
+dialog.gameover-dialog {
+  inline-size: min(calc(100% - 24px), 34rem);
+  max-block-size: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px);
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  position: fixed;
+}
+
+dialog.gameover-dialog--win {
+  border-color: rgba(242, 212, 139, 0.55);
+  box-shadow: 0 0 36px rgba(226, 189, 107, 0.25), var(--shadow-lg);
+}
+
+dialog.gameover-dialog--loss {
+  border-color: rgba(226, 100, 100, 0.45);
+}
+
 .gameover {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.gameover__banner {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
+  gap: 8px;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border-subtle);
+  background-color: var(--color-bg-base);
+}
+
+.gameover__banner--win {
+  background: linear-gradient(145deg, rgba(226, 189, 107, 0.2) 0%, rgba(129, 182, 76, 0.14) 100%);
+  border-color: rgba(242, 212, 139, 0.4);
+}
+
+.gameover__banner--loss {
+  background: linear-gradient(145deg, rgba(226, 100, 100, 0.16) 0%, var(--color-bg-base) 100%);
+  border-color: rgba(226, 100, 100, 0.35);
+}
+
+.gameover__banner--draw {
+  background: linear-gradient(145deg, rgba(226, 189, 107, 0.1) 0%, var(--color-bg-base) 100%);
+  border-color: var(--color-border-default);
+}
+
+.gameover__icon {
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--color-gold-300);
+}
+
+.gameover__banner--win .gameover__icon {
+  background-color: rgba(242, 212, 139, 0.22);
+  color: #ffd43b;
+}
+
+.gameover__banner--loss .gameover__icon {
+  background-color: var(--color-danger-soft);
+  color: #ff9c9c;
+}
+
+.gameover__banner--draw .gameover__icon {
+  background-color: var(--color-gold-soft);
+  color: var(--color-gold-300);
+}
+
+.gameover__icon svg {
+  inline-size: 1.7rem;
+  block-size: 1.7rem;
+}
+
+.gameover__title {
+  font-size: 1.6rem;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-primary);
+  line-height: 1.15;
 }
 
 .gameover__badge {
-  padding-block: var(--space-1);
-  padding-inline: var(--space-3);
+  padding-block: 3px;
+  padding-inline: 12px;
   border-radius: var(--radius-pill);
-  font-size: var(--font-size-xs);
+  font-size: 0.8125rem;
   font-weight: var(--font-weight-semibold);
   border: 1px solid var(--color-border-default);
 }
@@ -713,14 +895,78 @@
   color: var(--color-gold-300);
 }
 
-.gameover__title {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-text-primary);
+.gameover__sub {
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
 }
 
-.gameover__sub {
-  max-inline-size: 18rem;
+.gameover__actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.gameover__actions .btn {
+  min-block-size: 46px;
+  padding-block: 10px;
+}
+
+.gameover__btn-menu {
+  border-color: var(--color-border-subtle);
+}
+
+/* Lightweight CSS gold confetti overlay (win only, skipped in reduced motion) */
+.gameover-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -14px;
+  left: var(--c-left, 50%);
+  width: var(--c-size, 8px);
+  height: calc(var(--c-size, 8px) * 1.45);
+  border-radius: 2px;
+  background-color: var(--c-color, #ffd43b);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gameover__banner--win .gameover__icon {
+    animation: gameover-icon-pop 420ms var(--ease-spring) both;
+  }
+
+  .confetti-piece {
+    animation: confetti-fall var(--c-dur, 2.2s) ease-in var(--c-delay, 0s) both;
+  }
+}
+
+/* 2-column landscape Game-Over modal so it fits 800x360 with zero scrolling */
+@media (orientation: landscape) {
+  dialog.gameover-dialog {
+    inline-size: min(calc(100% - 24px), 35rem);
+  }
+
+  .gameover {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .gameover__banner {
+    padding: 14px;
+  }
+
+  .gameover__actions {
+    gap: 8px;
+  }
 }
 
 /* 4-theme swatch grid inside About / Settings */
@@ -775,6 +1021,17 @@
   }
 }
 
+@keyframes checkmate-pulse {
+  from {
+    opacity: 0.78;
+    filter: brightness(0.95);
+  }
+  to {
+    opacity: 1;
+    filter: brightness(1.22);
+  }
+}
+
 @keyframes thinking-pulse {
   0%, 100% {
     opacity: 0.3;
@@ -786,48 +1043,71 @@
   }
 }
 
+@keyframes gameover-icon-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--c-drift, 18px), 340px, 0) rotate(420deg);
+  }
+}
+
 /* ============================================================
    Web Portrait Fallback (keeps vertical layout unbroken)
    ============================================================ */
 @media (orientation: portrait) {
   .game-screen {
     block-size: auto;
-    padding-inline-start: max(var(--space-1), var(--safe-inline-start));
-    padding-inline-end: max(var(--space-1), var(--safe-inline-end));
+    max-block-size: none;
+    overflow: visible;
+    padding-left: max(6px, var(--safe-left));
+    padding-right: max(6px, var(--safe-right));
   }
 
-  .game-screen__inner {
-    display: flex;
+  .game-screen__inner,
+  .game-screen__inner[data-board-side="right"] {
     flex-direction: column;
     max-inline-size: 32rem;
     block-size: auto;
-    gap: var(--space-2);
-    align-items: stretch;
+    margin-inline: auto;
+    gap: 8px;
   }
 
-  .game-topbar {
-    padding-inline: var(--space-2);
+  .game-panel {
+    min-inline-size: 0;
+    block-size: auto;
+    overflow: visible;
   }
 
-  .game-status {
-    margin-inline: var(--space-2);
-  }
-
-  .player-bar {
-    margin-inline: var(--space-2);
-  }
-
+  .game-screen .board-wrap,
   .board-wrap {
     inline-size: min(100%, 30rem);
-  }
-
-  .game-controls {
-    padding-inline: var(--space-2);
+    block-size: auto;
   }
 
   .history-panel {
-    inline-size: calc(100% - var(--space-4));
-    max-block-size: 12rem;
-    margin-inline: var(--space-2);
+    flex: none;
+    max-block-size: 10rem;
+    min-block-size: 5rem;
   }
 }

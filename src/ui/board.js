@@ -65,6 +65,7 @@ export function createBoard(options = {}) {
   let highlights = {
     lastMove: options.highlights?.lastMove || null,
     checkSquare: options.highlights?.checkSquare || null,
+    checkmateSquare: options.highlights?.checkmateSquare || null,
     squares: options.highlights?.squares ? { ...options.highlights.squares } : {},
   };
   let moveBadge = options.moveBadge || null;
@@ -160,13 +161,15 @@ export function createBoard(options = {}) {
       const isLastFrom = highlights.lastMove?.from === sq;
       const isLastTo = highlights.lastMove?.to === sq;
       const isCheck = highlights.checkSquare === sq;
+      const isCheckmate = highlights.checkmateSquare === sq;
       const targetMoves = legalTargets.get(sq);
       const isHint = Boolean(targetMoves);
       const isCapture = Boolean(targetMoves && (piece || targetMoves.some((m) => m.flags.includes('e'))));
 
       btn.classList.toggle('sq--selected', isSelected);
       btn.classList.toggle('sq--last-move', isLastFrom || isLastTo);
-      btn.classList.toggle('sq--check', isCheck);
+      btn.classList.toggle('sq--check', isCheck && !isCheckmate);
+      btn.classList.toggle('sq--checkmate', isCheckmate);
       btn.classList.toggle('sq--hint', isHint && !isCapture);
       btn.classList.toggle('sq--capture', isHint && isCapture);
 
@@ -550,6 +553,7 @@ export function createBoard(options = {}) {
         highlights = {
           lastMove: opts.highlights.lastMove ?? null,
           checkSquare: opts.highlights.checkSquare ?? null,
+          checkmateSquare: opts.highlights.checkmateSquare ?? null,
           squares: opts.highlights.squares ? { ...opts.highlights.squares } : {},
         };
       }
@@ -587,6 +591,7 @@ export function createBoard(options = {}) {
       highlights = {
         lastMove: next.lastMove ?? null,
         checkSquare: next.checkSquare ?? null,
+        checkmateSquare: next.checkmateSquare ?? null,
         squares: next.squares ? { ...next.squares } : {},
       };
       syncPiecesAndHighlights();

@@ -478,6 +478,19 @@
   transform: scale(0.96);
 }
 
+.segmented-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  direction: ltr;
+}
+
+.segmented-pair .toggle-btn {
+  min-inline-size: 3.75rem;
+  padding-inline: var(--space-3);
+}
+
 /* Native modal dialog / bottom sheet */
 dialog.sheet {
   margin: 0;

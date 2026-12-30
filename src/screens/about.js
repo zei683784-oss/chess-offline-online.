@@ -27,6 +27,7 @@ export function renderAbout(container) {
   const hapticsOn = isHapticsEnabled();
   let activeTheme = secureStorage.get('boardTheme', 'classic-green');
   if (!BOARD_THEMES.some((th) => th.id === activeTheme)) activeTheme = 'classic-green';
+  let activeBoardSide = secureStorage.get('boardSide', 'left') === 'right' ? 'right' : 'left';
 
   const storageNote =
     mode === 'memory-plain' || mode === 'memory-encrypted'
@@ -70,6 +71,31 @@ export function renderAbout(container) {
             >
               ${t('action.langSwitch')}
             </button>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row__info">
+              <span class="setting-row__label">${t('about.boardSide')}</span>
+              <span class="setting-row__hint">${t('about.boardSideHint')}</span>
+            </div>
+            <div class="segmented-pair" role="group" aria-label="${t('about.boardSide')}">
+              <button
+                type="button"
+                class="toggle-btn"
+                data-board-side="left"
+                aria-pressed="${activeBoardSide === 'left'}"
+              >
+                ${t('boardSide.left')}
+              </button>
+              <button
+                type="button"
+                class="toggle-btn"
+                data-board-side="right"
+                aria-pressed="${activeBoardSide === 'right'}"
+              >
+                ${t('boardSide.right')}
+              </button>
+            </div>
           </div>
 
           <div class="setting-row" style="flex-direction: column; align-items: stretch;">
@@ -195,6 +221,16 @@ export function renderAbout(container) {
   attachDialogLightDismissFallback(resetDialog);
 
   screen.addEventListener('click', (event) => {
+    const boardSideBtn = event.target.closest('[data-board-side]');
+    if (boardSideBtn) {
+      activeBoardSide = boardSideBtn.dataset.boardSide === 'right' ? 'right' : 'left';
+      secureStorage.set('boardSide', activeBoardSide);
+      screen.querySelectorAll('[data-board-side]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.boardSide === activeBoardSide));
+      });
+      return;
+    }
+
     const themeBtn = event.target.closest('[data-theme]');
     if (themeBtn) {
       activeTheme = applyBoardTheme(themeBtn.dataset.theme);

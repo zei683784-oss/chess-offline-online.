@@ -9,6 +9,10 @@ const PATTERNS = {
   tap: 12,
   capture: [22, 18, 28],
   check: [18, 24, 18, 24, 30],
+  checkmate: [35, 30, 50],
+  win: [40, 45, 40, 45, 90],
+  lose: [70, 50, 110],
+  draw: [30, 50, 30],
   error: [40, 28, 40],
 };
 
